@@ -104,6 +104,41 @@ Page 1 of 2
     assert parsed.rows[0].ref_no == "0000412345678901"
 
 
+def test_pdf_text_uses_cr_dr_marks_on_a_newest_first_statement():
+    # IOB's other layout: newest first, "Dr"/"Cr" stuck to the amount, Indian digit grouping.
+    text = """INDIAN OVERSEAS BANK
+Account Number : 123401000005678
+DATE PARTICULARS CHQ.NO. WITHDRAWALS DEPOSITS BALANCE
+31-03-2024 UPI/412345678904/DR/UBER INDIA/UTIB/uber 200.00Dr 1,39,000.00
+10-03-2024 IMPS/412345678902/FROM RAMESH KUMAR/rent share 300.00Cr 1,39,200.00
+01-03-2024 NEFT/HDFC0001234/ACME TECHNOLOGIES PVT LTD/SALARY 50,000.00Cr 1,38,900.00
+01-03-2024 UPI/412345678901/DR/KUMAR STORES/SBIN/kumar 500.00Dr 88,900.00
+"""
+    parsed = parse_text(text)
+    assert parsed.bank == "IOB" and parsed.account_last4 == "5678"
+    assert [(r.direction, r.amount, r.balance) for r in parsed.rows] == [  # oldest first
+        ("debit", Decimal("500.00"), Decimal("88900.00")),
+        ("credit", Decimal("50000.00"), Decimal("138900.00")),
+        ("credit", Decimal("300.00"), Decimal("139200.00")),  # the mark wins over the words
+        ("debit", Decimal("200.00"), Decimal("139000.00")),
+    ]
+
+
+def test_pdf_text_reads_the_balance_in_time_order_when_newest_first():
+    # No Cr/Dr marks: each row's direction comes from the balance before it in time, not the line above it.
+    text = """Statement of account
+Date Narration Amount Balance
+31/03/24 UPI-UBER INDIA SYSTEMS-UBER@AXISBANK 200.00 39,000.00
+10/03/24 UPI-SWIGGY-SWIGGY@ICICI 300.00 39,200.00
+01/03/24 IMPS-RAMESH KUMAR-RENT SHARE 30,000.00 39,500.00
+01/03/24 UPI-KUMAR STORES-KUMARSTORES@OKSBI 500.00 9,500.00
+"""
+    parsed = parse_text(text)
+    assert [(r.direction, r.amount) for r in parsed.rows] == [
+        ("debit", Decimal("500.00")), ("credit", Decimal("30000.00")), ("debit", Decimal("300.00")), ("debit", Decimal("200.00")),
+    ]
+
+
 # ── Indian Overseas Bank: newest row first, account number before its label ───
 
 IOB_ROWS = [  # oldest first: (date, particulars, debit, credit, balance)
