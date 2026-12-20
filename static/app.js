@@ -1065,9 +1065,8 @@ function bindPhone() {
     const choice = await ask($("#dlg-more"));
     if (choice === "lang") {
       changeLanguage(I18N.lang === "ta" ? "en" : "ta");
-    } else if (choice === "signout") {
-      await api("POST", "/api/auth/signout").catch(() => {});
-      location.reload();
+    } else if (choice === "signout" || choice === "switch") {
+      signOut({ switching: choice === "switch" });
     } else if (LOADERS[choice]) showTab(choice);
   });
   document.addEventListener("click", (e) => {
@@ -1340,33 +1339,100 @@ function bind() {
 }
 
 // ── Sign-in ──────────────────────────────────────────────────────────────────
-const gate = { person: null };
+const gate = { person: null, auth: null };
+const LAST_PERSON_KEY = "et.lastPerson";  // who signed in on this device last: their PIN pad comes up first
+const GATE_PARTS = ["#gate-setup", "#gate-remote", "#gate-people", "#gate-pin", "#gate-add", "#gate-reset"];
 
-async function showGate(auth) {
+function lastPerson() { try { return localStorage.getItem(LAST_PERSON_KEY); } catch { return null; } }
+function rememberPerson(id) { try { if (id) localStorage.setItem(LAST_PERSON_KEY, String(id)); else localStorage.removeItem(LAST_PERSON_KEY); } catch { /* private mode */ } }
+
+function showGatePart(sel) { GATE_PARTS.forEach((s) => { $(s).hidden = s !== sel; }); }
+
+async function showGate(auth, { list = false } = {}) {
   auth = auth || await api("GET", "/api/auth/state");
+  gate.auth = auth;
   document.body.classList.add("signed-out");
   $("#gate").hidden = false;
   $("#who").hidden = true;
-  ["#gate-setup", "#gate-remote", "#gate-people", "#gate-pin"].forEach((s) => { $(s).hidden = true; });
   if (auth.setup_needed) {
-    $(auth.can_setup ? "#gate-setup" : "#gate-remote").hidden = false;
+    showGatePart(auth.can_setup ? "#gate-setup" : "#gate-remote");
     if (auth.can_setup) $("#setup-name").focus();
     return;
   }
-  if (auth.people.length === 1) return askPin(auth.people[0]);
   $("#people-list").innerHTML = auth.people.map((p) => `<button class="person" data-id="${p.id}"><span class="initial">${esc(p.name[0].toUpperCase())}</span>${esc(p.name)}</button>`).join("");
   $$("#people-list .person").forEach((b) => b.addEventListener("click", () => askPin(auth.people.find((p) => String(p.id) === b.dataset.id))));
-  $("#gate-people").hidden = false;
+  const known = !list && auth.people.find((p) => String(p.id) === lastPerson());
+  if (known) return askPin(known);
+  showGatePart("#gate-people");
 }
 
 function askPin(person) {
   gate.person = person;
-  $("#gate-people").hidden = true;
-  $("#gate-pin").hidden = false;
-  $("#pin-back").hidden = document.querySelectorAll("#people-list .person").length < 2;
+  showGatePart("#gate-pin");
   $("#pin-title").textContent = t("Hello {name}, enter your PIN", { name: person.name });
   $("#pin-input").value = ""; $("#pin-error").textContent = "";
   if (!matchMedia("(pointer: coarse)").matches) $("#pin-input").focus();  // phones use the keypad, no keyboard pop-up
+}
+
+function ownerName() { return (gate.auth?.people || []).find((p) => p.is_owner)?.name || ""; }
+
+function openAddPerson() {
+  showGatePart("#gate-add");
+  const owner = ownerName();
+  $("#add-owner-hint").textContent = t("{owner} approves with their PIN.", { owner });
+  $("#ga-owner-label").textContent = t("{owner}'s PIN, to approve", { owner });
+  $("#gate-add-form").reset(); $("#ga-error").textContent = "";
+  $("#ga-name").focus();
+}
+
+async function addPerson(e) {
+  e.preventDefault();
+  if ($("#ga-pin").value !== $("#ga-pin2").value) { $("#ga-error").textContent = t("The two PINs don't match."); return; }
+  try {
+    const r = await api("POST", "/api/auth/add-person", { name: $("#ga-name").value, pin: $("#ga-pin").value, owner_pin: $("#ga-owner-pin").value });
+    rememberPerson(r.me.id);
+    location.reload();
+  } catch (err) {
+    $("#ga-error").textContent = err.data?.owner_pin
+      ? `${t("{owner}'s PIN:", { owner: ownerName() })} ${serverMessage(err.message.replace(/^.*?'s PIN: /, ""))}` : t(err.message);
+    if (err.data?.owner_pin) $("#ga-owner-pin").value = "";
+  }
+}
+
+async function forgotPin() {
+  const person = gate.person;
+  showGatePart("#gate-reset");
+  $("#reset-form").hidden = true; $("#reset-form").reset(); $("#rs-error").textContent = "";
+  $("#reset-text").textContent = "";
+  try {
+    const r = await api("POST", "/api/auth/forgot", { profile_id: person.id });
+    if (r.method === "file") {
+      $("#reset-text").textContent = t("A code is in the file {file} in {folder}. It just opened in File Explorer. Type the code below and choose a new PIN.",
+        { file: r.file, folder: r.folder });
+      $("#reset-form").hidden = false;
+      $("#rs-code").focus();
+    } else if (r.method === "ask_owner") {
+      $("#reset-text").textContent = t("Ask {owner} to give you a new PIN: Settings → People → Reset PIN. Or reset it on the computer that runs the app.", { owner: r.owner || "" });
+    } else {
+      $("#reset-text").textContent = t("Reset your PIN on the computer that runs the app: open Expenses there, tap your name, then “Forgot PIN?”.");
+    }
+  } catch (err) { $("#reset-text").textContent = t(err.message); }
+}
+
+async function resetPin(e) {
+  e.preventDefault();
+  if ($("#rs-pin").value !== $("#rs-pin2").value) { $("#rs-error").textContent = t("The two PINs don't match."); return; }
+  try {
+    const r = await api("POST", "/api/auth/reset", { profile_id: gate.person.id, code: $("#rs-code").value, pin: $("#rs-pin").value });
+    rememberPerson(r.me.id);
+    location.reload();
+  } catch (err) { $("#rs-error").textContent = t(err.message); }
+}
+
+async function signOut({ switching = false } = {}) {
+  if (switching) rememberPerson(null);  // show everyone, not this device's last person
+  await api("POST", "/api/auth/signout").catch(() => {});
+  location.reload();
 }
 
 // Sign-in errors come from the server in English; show them in the chosen language.
@@ -1384,6 +1450,7 @@ async function signIn(e) {
   if (!pin) return;
   try {
     await api("POST", "/api/auth/signin", { profile_id: gate.person.id, pin });
+    rememberPerson(gate.person.id);
     location.reload();
   } catch (err) {
     $("#pin-error").textContent = serverMessage(err.message);
@@ -1396,7 +1463,8 @@ async function setUp(e) {
   const pin = $("#setup-pin").value;
   if (pin !== $("#setup-pin2").value) { $("#setup-error").textContent = "The two PINs don't match."; return; }
   try {
-    await api("POST", "/api/auth/setup", { name: $("#setup-name").value, pin });
+    const r = await api("POST", "/api/auth/setup", { name: $("#setup-name").value, pin });
+    rememberPerson(r.me.id);
     location.reload();
   } catch (err) { $("#setup-error").textContent = err.message; }
 }
@@ -1404,15 +1472,18 @@ async function setUp(e) {
 function bindGate() {
   $("#pin-form").addEventListener("submit", signIn);
   $("#setup-form").addEventListener("submit", setUp);
-  $("#pin-back").addEventListener("click", () => showGate().catch(fail));
+  $("#pin-back").addEventListener("click", () => showGate(gate.auth, { list: true }).catch(fail));
+  $$("[data-gate-back]").forEach((b) => b.addEventListener("click", () => (gate.person && !$("#gate-reset").hidden ? askPin(gate.person) : showGate(gate.auth, { list: true }))));
+  $("#gate-add-open").addEventListener("click", openAddPerson);
+  $("#gate-add-form").addEventListener("submit", addPerson);
+  $("#pin-forgot").addEventListener("click", forgotPin);
+  $("#reset-form").addEventListener("submit", resetPin);
+  $("#switch-person").addEventListener("click", () => signOut({ switching: true }));
   $$("#keypad [data-k]").forEach((b) => b.addEventListener("click", () => {
     const input = $("#pin-input");
     input.value = b.dataset.k === "del" ? input.value.slice(0, -1) : (input.value + b.dataset.k).slice(0, 8);
   }));
-  $("#sign-out").addEventListener("click", async () => {
-    await api("POST", "/api/auth/signout").catch(() => {});
-    location.reload();
-  });
+  $("#sign-out").addEventListener("click", () => signOut());
 }
 
 // ── People (Settings) ────────────────────────────────────────────────────────

@@ -37,13 +37,33 @@ uv pip install --python .venv\Scripts\python.exe -r requirements.txt
 .venv\Scripts\python.exe app.py
 ```
 
-Open http://127.0.0.1:8765, then:
+Open http://127.0.0.1:8765. Or build **Expenses.exe** once (see [Open it like a desktop app](#open-it-like-a-desktop-app-expensesexe)) and double-click it from then on. Then:
 
 1. **Set up sign-in:** the first time, the app asks for your name and a PIN (4 to 8 digits). Your existing data becomes yours.
 1. **Settings → Add an account** for each bank account. Enter the **last 4 digits**, so imports find the right account, and **your name as it appears on the account**, so transfers to yourself are recognised.
 2. **Import:** drop a statement in, or use **Fetch from net banking**.
 3. **Review:** confirm or fix anything the app was unsure about. Each fix teaches it.
 4. **Dashboard** and **Plan:** see where your money goes and what to change.
+
+### Open it like a desktop app (Expenses.exe)
+
+`Expenses.exe` opens the app in its own window, with no terminal and no browser tabs. Double-click it:
+
+- If the app isn't running, it starts it in the background with no console window and waits until it answers. That takes a few seconds.
+- It then opens the app in its own Edge window, with no tabs or address bar. If Edge isn't installed, it uses your default browser.
+- If something goes wrong, a message says what. For example, the `.venv` is missing, or another program is using port 8765. Details are in `data\logs\app.log`.
+- `Expenses.exe --stop` (the **Stop Expenses** shortcut) stops the app running in the background.
+
+Build it once, from the project folder:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\windows\build-launcher.ps1 -Shortcuts
+```
+
+- **What gets built:** `Expenses.exe` in the project folder. It must stay there, because it starts the app from that folder. It uses the C# compiler that comes with Windows, so nothing is downloaded.
+- **`-Shortcuts`:** adds **Expenses** to your desktop and Start menu, and **Stop Expenses** to the Start menu. Leave it off to get the .exe only. You can also right-click `Expenses.exe` and choose **Pin to Start**.
+- **Requirements:** it uses this computer's Python environment, so the Quick start steps above must be done once.
+- **Start at sign-in:** this works with the [start-at-sign-in task](#phone-access-for-the-family-tailscale). If the app is already running, `Expenses.exe` just opens the window.
 
 ### Claude for categorization (optional, recommended)
 
@@ -133,9 +153,11 @@ Everyone can use the app in Tamil. The setting is under **Settings → People �
 
 Several people can use the app, each in a separate space with their own accounts, statements, categories, budgets and plan. Nobody can see anyone else's.
 
-- **Adding someone:** **Settings → People → Add a person** with their name and a PIN you agree on. Only the person who set up the app can add people.
-- **Signing in:** everyone signs in by tapping their name and typing their PIN, on this computer or on a phone (see Phase 5 in the plan: a private Tailscale link).
+- **Adding someone:** tap **Add a person** on the sign-in screen (you approve with your own PIN), or use **Settings → People → Add a person**. Only the person who set up the app can approve or add people.
+- **Signing in:** everyone signs in by tapping their name and typing their PIN, on this computer or on a phone (through a private Tailscale link, below). Each device remembers who signed in last and opens their PIN pad; **← Not you?** goes back to everyone.
+- **Switching person:** **Switch person** next to your name at the top (on a phone: **More → Switch person**) signs you out and shows everyone.
 - **Lockout:** five wrong PINs in a row lock that person out for 10 minutes. **Settings → People** lets you change your PIN, which signs you out on your other devices. The owner can reset anyone's PIN.
+- **Forgot your PIN?** Tap your name, then **Forgot PIN?**. On the computer that runs the app, a one-time code is written to `RESET-PIN.txt` in the `data` folder, which opens in File Explorer. Type the code, choose a new PIN, and you're signed in. The code works for 15 minutes and five wrong tries cancel it. A new PIN also clears a lockout and signs that person out everywhere else. On a phone, the app asks you to do this on the computer, or (for anyone but the owner) to ask the owner for a new PIN.
 - **Claude for other people's spaces:** your Claude subscription only categorizes your own data, because a personal plan can't be used to serve other people. Other people's spaces use a Claude API key (`.env`) if there is one, otherwise the offline categorizer.
 - **Net banking:** fetching opens a browser window on the computer running the app. Only the person who opened it sees its status.
 - **Gmail and PDF passwords** are kept per person too.
@@ -237,6 +259,7 @@ Add this to `%APPDATA%\Claude\claude_desktop_config.json` and restart Claude Des
 |---|---|
 | `data/expenses.db` | Your database (SQLite). Back it up by copying the file. |
 | `data/profiles.db` | Who can sign in: names, PIN hashes, sessions |
+| `data/RESET-PIN.txt` | Only while a forgotten PIN is being reset; deleted when it's done |
 | `data/profiles/<name>/` | Everyone else's space: their own `expenses.db`, `inbox/` and Gmail sign-in |
 | `data/expenses-backup-*.db` | Automatic copies made before big upgrades |
 | `data/inbox/` | Statements fetched by net banking (`netbanking/`), Gmail (`gmail/`) or uploaded (`uploads/`) |

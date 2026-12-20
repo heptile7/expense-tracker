@@ -24,7 +24,7 @@
     <button data-tab="categories">Categories</button>
     <button data-tab="settings">Settings</button>
   </nav>
-  <div class="who" id="who" hidden><span id="who-name"></span><button class="link" id="sign-out">Sign out</button></div>
+  <div class="who" id="who" hidden><span id="who-name"></span><button class="link" id="switch-person">Switch person</button><button class="link" id="sign-out">Sign out</button></div>
 </header>
 
 <!-- Sign-in: shown instead of the app until someone signs in -->
@@ -49,6 +49,32 @@
     <div id="gate-people" hidden>
       <h1>Who's using Expenses?</h1>
       <div id="people-list" class="people-list"></div>
+      <button type="button" class="person add-person" id="gate-add-open"><span class="initial">+</span>Add a person</button>
+    </div>
+    <div id="gate-add" hidden>
+      <button class="link back" type="button" data-gate-back>← Back</button>
+      <h1>Add a person</h1>
+      <p class="hint">They get their own private space. <span id="add-owner-hint"></span></p>
+      <form id="gate-add-form" class="gate-form">
+        <label>Their name <input id="ga-name" maxlength="40" autocomplete="off" required></label>
+        <label>Their PIN (4 to 8 digits) <input id="ga-pin" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password" required></label>
+        <label>Their PIN again <input id="ga-pin2" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password" required></label>
+        <label><span id="ga-owner-label">Owner's PIN, to approve</span> <input id="ga-owner-pin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" required></label>
+        <button class="primary big">Add and sign in</button>
+        <p class="gate-error" id="ga-error" role="alert"></p>
+      </form>
+    </div>
+    <div id="gate-reset" hidden>
+      <button class="link back" type="button" data-gate-back>← Back</button>
+      <h1>Forgot your PIN?</h1>
+      <p id="reset-text"></p>
+      <form id="reset-form" class="gate-form" hidden>
+        <label>Code from RESET-PIN.txt <input id="rs-code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required></label>
+        <label>New PIN (4 to 8 digits) <input id="rs-pin" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password" required></label>
+        <label>New PIN again <input id="rs-pin2" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password" required></label>
+        <button class="primary big">Set new PIN</button>
+        <p class="gate-error" id="rs-error" role="alert"></p>
+      </form>
     </div>
     <div id="gate-pin" hidden>
       <button class="link" id="pin-back">← Not you?</button>
@@ -64,6 +90,7 @@
         </div>
       </form>
       <p class="gate-error" id="pin-error" role="alert"></p>
+      <button class="link" type="button" id="pin-forgot">Forgot PIN?</button>
     </div>
   </div>
 </section>
@@ -427,6 +454,7 @@
       <button value="categories">Categories</button>
       <button value="settings">Settings and people</button>
       <button value="lang" id="more-lang" data-noi18n>தமிழ்</button>
+      <button value="switch">Switch person</button>
       <button value="signout" class="danger">Sign out</button>
       <button value="cancel" class="ghost">Close</button>
     </div>

@@ -85,7 +85,7 @@ a { color: var(--accent); }
 .gate-brand { font-weight: 700; font-size: 20px; color: var(--accent); }
 .gate h1 { font-size: 22px; font-weight: 600; margin: 4px 0 8px; }
 .gate .hint { text-align: left; font-size: 14px; }
-.gate-form { display: grid; gap: 12px; text-align: left; }
+.gate-form { display: grid; gap: 12px; text-align: left; min-width: 0; }
 .gate-form label { display: grid; gap: 4px; font-size: 14px; color: var(--text-2); }
 .gate-form input { font-size: 18px; padding: 10px 12px; }
 button.big { min-height: 48px; font-size: 16px; }
@@ -96,7 +96,12 @@ button.big { min-height: 48px; font-size: 16px; }
 .person:hover { background: var(--hover); }
 .person .initial { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--accent);
   color: var(--accent-ink); font-weight: 600; flex: none; }
-#pin-back { justify-self: start; }
+#pin-back, .gate .back { justify-self: start; }
+.person.add-person { width: 100%; margin-top: 10px; border-style: dashed; color: var(--text-2); background: none; }
+.person.add-person .initial { background: var(--surface-2); color: var(--text); }
+#pin-forgot { justify-self: center; margin-top: 4px; }
+#reset-text { overflow-wrap: anywhere; text-align: left; }
+.who #switch-person { color: var(--text-2); }
 .pin-input { width: 100%; font-size: 28px; letter-spacing: 0.4em; text-align: center; padding: 10px; margin-bottom: 12px; }
 .keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .keypad button { min-height: 60px; font-size: 24px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); color: var(--text); }
@@ -430,7 +435,7 @@ dialog.pick #pk-sub { margin: 0 0 10px; }
   html, body { overflow-x: hidden; }
   #tabs { display: none; }
   .topbar { gap: 12px; }
-  .who #sign-out { display: none; }  /* in More */
+  .who #sign-out, .who #switch-person { display: none; }  /* in More */
   .phone-only { display: block; }
   .dz-phone { display: block; font-size: 18px; }
   .dz-desktop { display: none; }

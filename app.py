@@ -11,6 +11,7 @@ load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
 
 import logging
 import re
+import subprocess
 import time
 import uuid
 
@@ -194,7 +195,7 @@ def auth_state(request: Request):
         "setup_needed": profiles.setup_needed(),
         "can_setup": _direct_local(request),
         "me": me.public() if me else None,
-        "people": [{"id": p.id, "name": p.name} for p in profiles.list_profiles()],
+        "people": [{"id": p.id, "name": p.name, "is_owner": p.is_owner} for p in profiles.list_profiles()],
     }
 
 
@@ -224,6 +225,57 @@ def auth_signout(request: Request):
     response = JSONResponse({"ok": True})
     response.delete_cookie(profiles.COOKIE, path="/")
     return response
+
+
+def _owner() -> profiles.Profile | None:
+    return next((p for p in profiles.list_profiles() if p.is_owner), None)
+
+
+@app.post("/api/auth/forgot")
+def auth_forgot(request: Request, body: dict = Body(...)):
+    """Forgot PIN. On this computer: a one-time code goes into RESET-PIN.txt in the data folder (which opens).
+    On a phone: ask the owner, who can set a new PIN in Settings > People."""
+    try:
+        person = profiles.get(int(body.get("profile_id") or 0))
+    except profiles.AuthError:
+        raise service.NotFound("No such person") from None
+    owner = _owner()
+    if not _direct_local(request):
+        if person.is_owner:
+            return {"method": "on_computer"}
+        return {"method": "ask_owner", "owner": owner.name if owner else None}
+    path = profiles.start_reset(person.id)
+    if sys.platform == "win32":
+        try:  # show the file in File Explorer on this computer
+            subprocess.Popen(["explorer", f"/select,{path}"])  # noqa: S603, S607
+        except OSError:
+            pass
+    return {"method": "file", "file": path.name, "folder": str(path.parent)}
+
+
+@app.post("/api/auth/reset")
+def auth_reset(request: Request, body: dict = Body(...)):
+    if not _direct_local(request):
+        raise PermissionError("Reset a PIN with a code only on the computer that runs the app.")
+    try:
+        person = profiles.finish_reset(int(body.get("profile_id") or 0), str(body.get("code") or ""), str(body.get("pin") or ""))
+    except profiles.AuthError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    return _with_session(_signed_in(person), request, person)
+
+
+@app.post("/api/auth/add-person")
+def auth_add_person(request: Request, body: dict = Body(...)):
+    """Add someone from the sign-in screen, with the owner's PIN as approval, then sign them in."""
+    owner = _owner()
+    if owner is None:
+        raise ValueError("Set up sign-in first.")
+    try:
+        profiles.check_pin(owner.id, str(body.get("owner_pin") or ""))
+    except profiles.AuthError as exc:
+        return JSONResponse({"error": f"{owner.name}'s PIN: {exc}", "owner_pin": True}, status_code=401)
+    person = profiles.create_profile(str(body.get("name") or ""), str(body.get("pin") or ""))
+    return _with_session(_signed_in(person), request, person)
 
 
 @app.get("/api/people")

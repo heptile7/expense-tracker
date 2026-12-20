@@ -8,3 +8,5 @@ data/
 credentials.json
 .claude/logs/
 .claude/settings.local.json
+/Expenses.exe
+/scripts/test-launcher-*.exe

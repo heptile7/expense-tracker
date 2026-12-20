@@ -18,6 +18,9 @@ def app_module(monkeypatch, fake_llm):
 
     monkeypatch.setattr("tracker.categorizer.default_classifier", lambda *a, **k: fake_llm)
     monkeypatch.setattr(app_module.secrets, "get_pdf_password", lambda _id: None)
+    opened = []
+    monkeypatch.setattr(app_module.subprocess, "Popen", lambda args, **k: opened.append(args))  # never open File Explorer
+    app_module.opened_in_explorer = opened
     return app_module
 
 
@@ -136,3 +139,96 @@ def test_pdf_passwords_and_net_banking_are_per_person(app_module):
         assert netbanking._mine(window)
     with profiles.use(owner):
         assert not netbanking._mine(window)  # someone else's bank window is invisible to you
+
+
+def _local(app_module) -> TestClient:
+    return TestClient(app_module.app, client=("127.0.0.1", 50000), base_url="http://127.0.0.1:8765")
+
+
+def _code() -> str:
+    import re
+
+    return re.search(r"^\s+(\d{6})\s*$", profiles.reset_file().read_text(encoding="utf-8"), re.M).group(1)
+
+
+def test_forgot_pin_on_this_computer(app_module):
+    old_session = signed_in_client(app_module)
+    owner_id = old_session.get("/api/auth/state").json()["people"][0]["id"]
+    c = _local(app_module)
+    r = c.post("/api/auth/forgot", json={"profile_id": owner_id})
+    assert r.status_code == 200 and r.json()["method"] == "file" and r.json()["file"] == profiles.RESET_FILE
+    assert profiles.reset_file().exists() and app_module.opened_in_explorer  # the folder was shown on this computer
+    code = _code()
+    bad = c.post("/api/auth/reset", json={"profile_id": owner_id, "code": "000000" if code != "000000" else "111111", "pin": "654321"})
+    assert bad.status_code == 400 and "isn't right" in bad.json()["error"]
+    assert c.post("/api/auth/reset", json={"profile_id": owner_id, "code": code, "pin": "12"}).status_code == 400  # PIN too short
+    ok = c.post("/api/auth/reset", json={"profile_id": owner_id, "code": code, "pin": "654321"})
+    assert ok.status_code == 200 and ok.json()["me"]["id"] == owner_id
+    assert c.get("/api/meta").status_code == 200  # signed in straight away
+    assert not profiles.reset_file().exists()
+    assert old_session.get("/api/meta").status_code == 401  # every other device signed out
+    assert _sign_in(_local(app_module), "Test User", OWNER_PIN).status_code == 401
+    assert _sign_in(_local(app_module), "Test User", "654321").status_code == 200
+
+
+def test_reset_codes_expire_and_wrong_codes_cancel_them(app_module):
+    signed_in_client(app_module)
+    owner = profiles.list_profiles()[0]
+    profiles.start_reset(owner.id)
+    with profiles._registry() as conn:
+        conn.execute("UPDATE pin_resets SET expires = 0")
+    with pytest.raises(profiles.AuthError, match="expired"):
+        profiles.finish_reset(owner.id, _code(), "654321")
+    profiles.start_reset(owner.id)
+    code = _code()
+    for _ in range(profiles.RESET_TRIES - 1):
+        with pytest.raises(profiles.AuthError, match="isn't right"):
+            profiles.finish_reset(owner.id, "999999" if code != "999999" else "888888", "654321")
+    with pytest.raises(profiles.AuthError, match="Too many"):
+        profiles.finish_reset(owner.id, "999999" if code != "999999" else "888888", "654321")
+    with pytest.raises(profiles.AuthError, match="expired"):  # the right code no longer works either
+        profiles.finish_reset(owner.id, code, "654321")
+
+
+def test_forgot_pin_from_a_phone(app_module):
+    owner = signed_in_client(app_module)
+    owner.post("/api/people", json={"name": "Amma", "pin": "4321"}).raise_for_status()
+    people = {p["name"]: p["id"] for p in owner.get("/api/auth/state").json()["people"]}
+    phone = _phone(app_module)
+    assert phone.post("/api/auth/forgot", json={"profile_id": people["Test User"]}).json() == {"method": "on_computer"}
+    assert phone.post("/api/auth/forgot", json={"profile_id": people["Amma"]}).json() == {"method": "ask_owner", "owner": "Test User"}
+    assert not profiles.reset_file().exists()  # nothing written for a phone
+    profiles.start_reset(people["Amma"])
+    r = phone.post("/api/auth/reset", json={"profile_id": people["Amma"], "code": _code(), "pin": "9999"})
+    assert r.status_code == 403  # even with the right code: only on the computer
+
+
+def test_add_a_person_from_the_sign_in_screen(app_module):
+    signed_in_client(app_module)
+    phone = _phone(app_module)
+    state = phone.get("/api/auth/state").json()
+    assert [p["is_owner"] for p in state["people"]] == [True]
+    wrong = phone.post("/api/auth/add-person", json={"name": "Appa", "pin": "2468", "owner_pin": "000000"})
+    assert wrong.status_code == 401 and wrong.json()["owner_pin"] and "Test User's PIN" in wrong.json()["error"]
+    assert phone.post("/api/auth/add-person", json={"name": "Appa", "pin": "12", "owner_pin": OWNER_PIN}).status_code == 400
+    ok = phone.post("/api/auth/add-person", json={"name": "Appa", "pin": "2468", "owner_pin": OWNER_PIN})
+    assert ok.status_code == 200 and ok.json()["me"]["name"] == "Appa" and not ok.json()["me"]["is_owner"]
+    assert [p["name"] for p in phone.get("/api/people").json()] == ["Appa"]  # signed in as the new person
+    assert phone.get("/api/accounts").json() == []  # with an empty space of their own
+    again = _phone(app_module).post("/api/auth/add-person", json={"name": "appa", "pin": "1357", "owner_pin": OWNER_PIN})
+    assert again.status_code == 400  # names are unique, whatever the case
+
+
+def test_pin_reset_logs_hold_no_code_or_name(app_module, caplog):
+    import logging
+
+    signed_in_client(app_module)
+    owner = profiles.list_profiles()[0]
+    with caplog.at_level(logging.INFO):
+        profiles.start_reset(owner.id)
+        code = _code()
+        with pytest.raises(profiles.AuthError):
+            profiles.finish_reset(owner.id, "000000" if code != "000000" else "111111", "654321")
+        profiles.finish_reset(owner.id, code, "654321")
+    assert "PIN reset started" in caplog.text and "PIN reset done" in caplog.text
+    assert code not in caplog.text and "Test User" not in caplog.text and "654321" not in caplog.text

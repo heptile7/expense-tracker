@@ -58,7 +58,16 @@ CREATE TABLE IF NOT EXISTS sessions (
     last_seen   REAL NOT NULL,
     expires     REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS pin_resets (
+    profile_id  INTEGER PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,
+    code_hash   TEXT NOT NULL,
+    expires     REAL NOT NULL,
+    attempts    INTEGER NOT NULL DEFAULT 0
+);
 """
+RESET_FILE = "RESET-PIN.txt"
+RESET_MINUTES = 15
+RESET_TRIES = 5
 
 
 class AuthError(Exception):
@@ -363,3 +372,65 @@ def end_session(token: str | None) -> None:
     if token:
         with _registry() as conn:
             conn.execute("DELETE FROM sessions WHERE token_hash = ?", (_token_hash(token),))
+
+
+# ── Forgotten PIN ─────────────────────────────────────────────────────────────
+# On the computer that runs the app, a one-time code is written into a file in the data folder.
+# Typing it back proves you can open the app's own files, which already hold everyone's data, so it
+# grants nothing new. Anyone else asks the owner, who can set a new PIN in Settings > People.
+
+
+def reset_file() -> Path:
+    return base_dir() / RESET_FILE
+
+
+def start_reset(profile_id: int) -> Path:
+    """Write a fresh one-time code for this person into RESET-PIN.txt in the data folder."""
+    person = get(profile_id)
+    code = f"{secrets.randbelow(10**6):06d}"
+    expires = time.time() + RESET_MINUTES * 60
+    with _registry() as conn:
+        conn.execute(
+            "INSERT INTO pin_resets (profile_id, code_hash, expires, attempts) VALUES (?, ?, ?, 0) "
+            "ON CONFLICT (profile_id) DO UPDATE SET code_hash = excluded.code_hash, expires = excluded.expires, attempts = 0",
+            (person.id, _token_hash(code), expires),
+        )
+    path = reset_file()
+    path.write_text(
+        f"Expenses: code to reset the PIN for {person.name}\n\n    {code}\n\n"
+        f"Type this code on the sign-in screen within {RESET_MINUTES} minutes, then choose a new PIN.\n"
+        "If you didn't ask for this, delete this file: the code stops working on its own.\n",
+        encoding="utf-8",
+    )
+    log.info("PIN reset started for profile %s", person.id)
+    return path
+
+
+def finish_reset(profile_id: int, code: str, new_pin: str) -> Profile:
+    """The code from RESET-PIN.txt is right -> set the new PIN. Five wrong codes cancel the reset."""
+    _check_pin_format(new_pin)
+    now, error = time.time(), None
+    with _registry() as conn:
+        row = conn.execute("SELECT * FROM pin_resets WHERE profile_id = ?", (profile_id,)).fetchone()
+        if not row or row["expires"] < now:
+            error = "That code has expired. Ask for a new one."
+            conn.execute("DELETE FROM pin_resets WHERE profile_id = ?", (profile_id,))
+        elif not hmac.compare_digest(_token_hash((code or "").strip()), row["code_hash"]):
+            attempts = row["attempts"] + 1
+            if attempts >= RESET_TRIES:
+                conn.execute("DELETE FROM pin_resets WHERE profile_id = ?", (profile_id,))
+                error = "Too many wrong codes. Ask for a new one."
+            else:
+                conn.execute("UPDATE pin_resets SET attempts = ? WHERE profile_id = ?", (attempts, profile_id))
+                error = "That code isn't right. Check RESET-PIN.txt and try again."
+            log.warning("Wrong PIN reset code for profile %s (%d)", profile_id, attempts)
+        else:
+            conn.execute("DELETE FROM pin_resets WHERE profile_id = ?", (profile_id,))
+    if error:
+        if not error.startswith("That code isn't right"):
+            reset_file().unlink(missing_ok=True)  # expired or cancelled: the code is useless now
+        raise AuthError(error)
+    reset_file().unlink(missing_ok=True)
+    person = update_profile(profile_id, pin=new_pin)  # also clears a lockout and signs out every device
+    log.info("PIN reset done for profile %s", profile_id)
+    return person
