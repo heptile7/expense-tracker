@@ -20,6 +20,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 
 import config
+from tracker import db
 from tracker.normalize import STOP_WORDS
 
 MAX_CONFIDENCE = 0.75  # a local guess is never as sure as your own rule
@@ -123,7 +124,8 @@ class LocalModel:
 
 
 def build_model(conn: sqlite3.Connection) -> LocalModel:
-    names = [r["name"] for r in conn.execute("SELECT name FROM categories WHERE is_active = 1")]
+    projects = db.project_ids(conn)  # never guessed: you mark a project's payments yourself
+    names = [r["name"] for r in conn.execute("SELECT id, name FROM categories WHERE is_active = 1") if r["id"] not in projects]
     model = LocalModel(names)
 
     for category, direction, phrases in config.LOCAL_LEXICON:

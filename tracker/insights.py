@@ -149,7 +149,7 @@ def _load(conn, start: date, end: date, account_id: int | None = None) -> list[d
 
 
 def _classify(t: dict, tree: dict) -> tuple[str, dict]:
-    """-> (bucket, category info). bucket: needs | wants | savings | income | transfer."""
+    """-> (bucket, category info). bucket: needs | wants | savings | income | transfer | project."""
     cat = tree.get(t["category_id"]) or {"top_id": None, "top_name": "Uncategorized", "kind": "expense", "grp": "wants", "name": "Uncategorized"}
     top = tree.get(cat["top_id"], cat)
     if top.get("name") == "Uncategorized" and t["direction"] == "credit":
@@ -157,6 +157,8 @@ def _classify(t: dict, tree: dict) -> tuple[str, dict]:
     grp = cat.get("grp") or "wants"
     if top["kind"] == "income":
         return "income", cat
+    if top.get("grp") == "project" or grp == "project":
+        return "project", cat  # one-off spending (building a house): kept apart from everyday spending
     if grp == "savings":
         return "savings", cat
     if top["kind"] == "transfer" or grp == "transfer":
@@ -174,7 +176,7 @@ def _signed(t: dict, bucket: str) -> int:
 
 def _aggregate(txns: list[dict], tree: dict) -> dict:
     out = {
-        "income": 0, "needs": 0, "wants": 0, "savings": 0,
+        "income": 0, "needs": 0, "wants": 0, "savings": 0, "project": 0,
         "top": defaultdict(lambda: {"amount": 0, "count": 0, "children": defaultdict(lambda: {"amount": 0, "count": 0})}),
         "income_top": defaultdict(lambda: {"amount": 0, "count": 0}),
     }
@@ -226,6 +228,7 @@ def overview(kind: str = "month", month: str | None = None, account_id: int | No
         card_accounts = {r[0] for r in conn.execute("SELECT id FROM accounts WHERE type = 'credit_card'")}
         not_itemised = card_bills_not_itemised(conn, tree, period.start, period.elapsed_end, account_id)
         cards = [c for c in card_bills(conn) if not account_id or c["account_id"] == account_id]
+        projects = project_summaries(conn, tree, agg, account_id)
     card_spent = 0
     for t in txns:
         if t["account_id"] in card_accounts:
@@ -240,7 +243,7 @@ def overview(kind: str = "month", month: str | None = None, account_id: int | No
     categories = []
     for top_id, v in agg["top"].items():
         info = tree.get(top_id, {"name": "Uncategorized", "color": None, "grp": "wants"})
-        if v["bucket"] == "savings" or v["amount"] <= 0:
+        if v["bucket"] in ("savings", "project") or v["amount"] <= 0:
             continue
         expected = base["top"][top_id]["amount"] * scale if base_months and top_id in base["top"] else None
         budget = budgets.get(top_id)
@@ -285,6 +288,8 @@ def overview(kind: str = "month", month: str | None = None, account_id: int | No
         "needs": rupees(needs),
         "wants": rupees(wants),
         "invested": rupees(invested),
+        "project_spent": rupees(agg["project"]),
+        "projects": projects,
         "saved": rupees(saved),
         "savings_rate": round(saved / income, 3) if income > 0 else None,
         "invest_rate": round(invested / income, 3) if income > 0 else None,
@@ -308,6 +313,45 @@ def overview(kind: str = "month", month: str | None = None, account_id: int | No
         "cards": cards,
     }
     out["facts"] = facts(out)
+    return out
+
+
+# ── Projects ──────────────────────────────────────────────────────────────────
+
+
+def project_summaries(conn, tree: dict, agg: dict, account_id: int | None = None) -> list[dict]:
+    """Every project with its whole cost (all dates), its parts, top payees, and what fell in this period."""
+    out = []
+    signed = "CASE direction WHEN 'debit' THEN amount_paise ELSE -amount_paise END"
+    for pid, top in tree.items():
+        if top["parent_id"] or top["grp"] != "project":
+            continue
+        ids = [cid for cid, c in tree.items() if c["top_id"] == pid]
+        where = f"category_id IN ({','.join('?' * len(ids))})" + (" AND account_id = ?" if account_id else "")
+        params = [*ids, *([account_id] if account_id else [])]
+        head = conn.execute(
+            f"""SELECT COALESCE(SUM({signed}), 0) AS total, COALESCE(SUM(direction = 'debit'), 0) AS payments,
+                       MIN(txn_date) AS first, MAX(txn_date) AS last FROM transactions WHERE {where}""", params).fetchone()
+        parts = conn.execute(
+            f"""SELECT category_id, SUM({signed}) AS amount, SUM(direction = 'debit') AS n FROM transactions
+                WHERE {where} GROUP BY category_id ORDER BY amount DESC""", params).fetchall()
+        payees = conn.execute(
+            f"""SELECT COALESCE(MAX(counterparty), substr(merchant_key, 3)) AS name, SUM({signed}) AS amount,
+                       SUM(direction = 'debit') AS n
+                FROM transactions WHERE {where} GROUP BY merchant_key ORDER BY amount DESC LIMIT 5""", params).fetchall()
+        months = conn.execute(
+            f"""SELECT substr(txn_date, 1, 7) AS month, SUM({signed}) AS amount FROM transactions
+                WHERE {where} GROUP BY 1 ORDER BY 1""", params).fetchall()
+        in_period = agg["top"][pid]["amount"] if pid in agg["top"] else 0
+        out.append({
+            "id": pid, "name": top["name"], "total": rupees(head["total"]), "payments": head["payments"],
+            "first_date": head["first"], "last_date": head["last"], "in_period": rupees(in_period),
+            "parts": [{"id": r["category_id"], "name": tree[r["category_id"]]["name"], "is_project": r["category_id"] == pid,
+                       "amount": rupees(r["amount"]), "count": r["n"]} for r in parts if r["amount"]],
+            "payees": [{"name": r["name"], "amount": rupees(r["amount"]), "count": r["n"]} for r in payees if r["amount"] > 0],
+            "months": [{"month": r["month"], "amount": rupees(r["amount"])} for r in months],
+        })
+    out.sort(key=lambda p: -p["total"])
     return out
 
 
@@ -555,7 +599,7 @@ def monthly_trend(conn, tree: dict, last_month: str, n: int = 12, account_id: in
         spent = a["needs"] + a["wants"]
         out.append({
             "month": m, "income": rupees(a["income"]), "expense": rupees(spent), "needs": rupees(a["needs"]),
-            "wants": rupees(a["wants"]), "invested": rupees(a["savings"]),
+            "wants": rupees(a["wants"]), "invested": rupees(a["savings"]), "project": rupees(a["project"]),
             "savings_rate": round((a["income"] - spent) / a["income"], 3) if a["income"] > 0 else None,
             "has_data": m in by_month,
         })
@@ -604,6 +648,14 @@ def facts(o: dict) -> list[dict]:
         tone = "good" if rate >= 0.2 else ("warn" if rate < 0.1 else "info")
         add(tone, "You kept {rate} of your income{so_far} in {period} ({saved} of {income}). A common target is 20% or more.",
             rate=_pct(rate), so_far=so_far, period=p["label"], saved=_inr(o["saved"]), income=_inr(o["income"]))
+    for pr in o.get("projects") or []:
+        if pr["in_period"] > 0 and pr["in_period"] == pr["total"]:
+            add("info", "{name} has cost {total}. It's a project, so spending, savings and the usual figures here leave it out.",
+                name=word(pr["name"]), total=_inr(pr["total"]))
+        elif pr["in_period"] > 0:
+            add("info", "{amount} went to {name}{so_far} in {period}. It's a project, so spending, savings and the usual "
+                        "figures here leave it out. In all, {name} has cost {total}.",
+                amount=_inr(pr["in_period"]), name=word(pr["name"]), so_far=so_far, period=p["label"], total=_inr(pr["total"]))
     if o["invested"] and o["income"] and o["invest_rate"] <= 1:
         add("good", "{amount} went into investments ({rate} of income).", amount=_inr(o["invested"]), rate=_pct(o["invest_rate"]))
     elif o["invested"]:

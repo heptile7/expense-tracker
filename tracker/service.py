@@ -41,7 +41,14 @@ def _resolve_category(conn: sqlite3.Connection, category: int | str) -> int:
 # ── Categories ────────────────────────────────────────────────────────────────
 
 
-GROUPS = ("needs", "wants", "savings", "income", "transfer")
+GROUPS = ("needs", "wants", "savings", "income", "transfer", "project")
+
+
+def _check_group(kind: str, grp: str) -> None:
+    if grp not in GROUPS:
+        raise ValueError(f"group must be one of {', '.join(GROUPS)}")
+    if grp == "project" and kind != "expense":
+        raise ValueError("Only expense categories can be projects")
 
 
 def list_categories(include_inactive: bool = False) -> list[dict]:
@@ -73,8 +80,7 @@ def create_category(name: str, kind: str = "expense", color: str | None = None, 
         if parent:
             kind, color, grp = parent["kind"], color or parent["color"], parent["grp"]
         grp = grp or {"income": "income", "transfer": "transfer"}.get(kind, "wants")
-        if grp not in GROUPS:
-            raise ValueError(f"group must be one of {', '.join(GROUPS)}")
+        _check_group(kind, grp)
         cur = conn.execute(
             "INSERT INTO categories (name, kind, color, description, parent_id, grp) VALUES (?, ?, ?, ?, ?, ?)",
             (name, kind, color or "#868e96", description, parent_id or None, grp),
@@ -100,12 +106,12 @@ def update_category(category_id: int, **fields) -> dict:
     allowed = {k: v for k, v in fields.items() if k in {"name", "kind", "color", "description", "is_active", "grp"} and v is not None}
     if "parent_id" in fields:  # None/"" makes it a main category again
         allowed["parent_id"] = int(fields["parent_id"]) if fields["parent_id"] not in (None, "", 0) else None
-    if "grp" in allowed and allowed["grp"] not in GROUPS:
-        raise ValueError(f"group must be one of {', '.join(GROUPS)}")
     with db.session() as conn:
         row = conn.execute("SELECT * FROM categories WHERE id = ?", (category_id,)).fetchone()
         if not row:
             raise NotFound(f"Category {category_id} not found")
+        if "grp" in allowed or "kind" in allowed:
+            _check_group(allowed.get("kind", row["kind"]), allowed.get("grp", row["grp"]))
         if row["is_system"] and ("name" in allowed or allowed.get("is_active") in (0, False)):
             raise ValueError(f"{row['name']} is built in and can't be renamed or hidden")
         if "kind" in allowed and allowed["kind"] not in ("expense", "income", "transfer"):
@@ -147,6 +153,8 @@ def set_budget(category: int | str, monthly: float | None) -> dict:
         cat = conn.execute("SELECT name, parent_id FROM categories WHERE id = ?", (cid,)).fetchone()
         if cat["parent_id"]:
             raise ValueError("Set budgets on main categories; they cover their sub-categories")
+        if monthly and db.category_tree(conn)[cid]["grp"] == "project":
+            raise ValueError("A project is one-off spending, so it has no monthly budget")
         if not monthly:
             conn.execute("DELETE FROM budgets WHERE category_id = ?", (cid,))
             return {"category": cat["name"], "monthly": None}

@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS categories (
     is_active    INTEGER NOT NULL DEFAULT 1,
     is_system    INTEGER NOT NULL DEFAULT 0,
     parent_id    INTEGER REFERENCES categories(id) ON DELETE SET NULL,  -- sub-category of
-    grp          TEXT                                 -- needs | wants | savings | income | transfer
+    grp          TEXT                                 -- needs | wants | savings | income | transfer | project
 );
 
 CREATE TABLE IF NOT EXISTS budgets (
@@ -343,6 +343,12 @@ def category_tree(conn: sqlite3.Connection) -> dict[int, dict]:
         r["top_name"] = top["name"] if top else r["name"]
         r["grp"] = r["grp"] or (top["grp"] if top else None)
     return rows
+
+
+def project_ids(conn: sqlite3.Connection) -> set[int]:
+    """Categories that belong to a project (group "project"): the project itself and its parts."""
+    tree = category_tree(conn)
+    return {cid for cid, c in tree.items() if tree[c["top_id"]]["grp"] == "project"}
 
 
 def category_id_by_name(conn: sqlite3.Connection, name: str) -> int | None:

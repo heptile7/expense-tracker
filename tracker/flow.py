@@ -8,6 +8,8 @@ record, are internal and left out, so nothing is counted twice. For bank account
 running balance, money in minus money out matches how much the balance moved.
 
 On top of that:
+  * projects (a category in the group "project", like building a house) are money out but not regular
+    spending, and their payments are never called one-offs: you marked them yourself;
   * one-off payments (large, and not to a payee you pay regularly) are set apart from regular spending;
   * "not explained yet" collects what the categories can't tell you: card bills without a statement,
     payments to individuals, Uncategorized and Other, and likely mix-ups (a keyword in the note of a
@@ -59,7 +61,7 @@ def where_it_went(kind: str = "month", month: str | None = None, account_id: int
     for t in txns:
         bucket, cat = _classify(t, tree)
         a, debit = t["amount_paise"], t["direction"] == "debit"
-        if bucket in ("needs", "wants"):
+        if bucket in ("needs", "wants", "project"):
             row = out_cats.setdefault(cat["top_id"], {
                 "category_id": cat["top_id"], "name": tree.get(cat["top_id"], cat).get("name") or UNCATEGORIZED,
                 "group": bucket, "amount": 0, "count": 0, "children": defaultdict(int),
@@ -67,7 +69,7 @@ def where_it_went(kind: str = "month", month: str | None = None, account_id: int
             row["amount"] += a if debit else -a
             row["count"] += debit
             row["children"][cat.get("name") or UNCATEGORIZED] += a if debit else -a
-            if debit:
+            if debit and bucket != "project":
                 spending.append((t, cat))
         elif bucket == "income":
             name = tree.get(cat["top_id"], cat).get("name") or "Other money in"
@@ -91,6 +93,7 @@ def where_it_went(kind: str = "month", month: str | None = None, account_id: int
     total_in = sum(r["amount"] for r in money_in.values())
     one_offs = _one_offs(spending, history)
     one_off_total = sum(o["amount_paise"] for o in one_offs)
+    project_out = sum(r["amount"] for r in out_cats.values() if r["group"] == "project")
     mixups = _mixups(spending + investing, seed_words, [n for n in own_names if n])
     unexplained = _unexplained(out_cats, extra_out, spending, mixups, total_out)
 
@@ -140,8 +143,9 @@ def where_it_went(kind: str = "month", month: str | None = None, account_id: int
                              for k, v in money_in.items() if v["amount"]), key=lambda r: -r["amount"]),
         "one_offs": [{k: v for k, v in o.items() if k != "amount_paise"} for o in one_offs],
         "one_off_total": rupees(one_off_total),
-        "regular_out": rupees(total_out - one_off_total),
-        "regular_per_month": per_month(total_out - one_off_total),
+        "project_out": rupees(project_out),
+        "regular_out": rupees(total_out - one_off_total - project_out),
+        "regular_per_month": per_month(total_out - one_off_total - project_out),
         "unexplained": unexplained,
     }
 

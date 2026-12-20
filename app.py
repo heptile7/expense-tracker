@@ -22,7 +22,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.requests import HTTPConnection
 
 import config
-from tracker import advisor, backup, db, flow, insights, logs, profiles, remote, service
+from tracker import advisor, backup, db, flow, insights, logs, profiles, projects, remote, service
 from tracker.fetch import gmail, netbanking, secrets
 from tracker.importer import AccountMismatch, NeedsAccount
 from tracker.parsers import SUPPORTED, PasswordRequired, StatementError
@@ -363,6 +363,7 @@ def meta():
         "model": config.MODEL_ID,
         "claude_key_set": bool(os.getenv("ANTHROPIC_API_KEY")),
         "categorizer": service.categorizer_settings(),
+        "project_parts": config.PROJECT_PARTS,
     }
 
 
@@ -409,6 +410,26 @@ def budgets():
 def set_budget(category_id: int, body: dict = Body(...)):
     value = body.get("monthly")
     return service.set_budget(category_id, float(value) if value not in (None, "") else None)
+
+
+# ── Projects ──────────────────────────────────────────────────────────────────
+
+
+@app.post("/api/projects")
+def create_project(body: dict = Body(...)):
+    return projects.create(body.get("name", ""), body.get("parts") or [])
+
+
+@app.get("/api/projects/{project_id}/candidates")
+def project_candidates(project_id: int, start_date: str, end_date: str, account_id: int | None = None):
+    return projects.candidates(project_id, start_date, end_date, account_id)
+
+
+@app.post("/api/projects/{project_id}/apply")
+def apply_project(project_id: int, body: dict = Body(...)):
+    part, account = body.get("part_id"), body.get("account_id")
+    return projects.apply(project_id, body.get("start_date") or "", body.get("end_date") or "",
+                          [int(i) for i in body.get("ids", [])], int(part) if part else None, int(account) if account else None)
 
 
 # ── Transactions ──────────────────────────────────────────────────────────────

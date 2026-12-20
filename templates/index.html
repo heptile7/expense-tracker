@@ -130,6 +130,10 @@
         <div class="tile"><div class="tile-label">Saved</div><div class="tile-value" id="t-saved"></div><div class="tile-sub" id="t-saved-sub"></div></div>
         <div class="tile"><div class="tile-label">Invested</div><div class="tile-value" id="t-invested"></div><div class="tile-sub" id="t-invested-sub"></div></div>
       </div>
+      <div class="card" id="projects-card" hidden>
+        <div class="card-head"><h2>Projects</h2><span class="hint">One-off spending, kept apart from everyday spending, savings and budgets</span></div>
+        <div id="projects"></div>
+      </div>
       <div class="card">
         <div class="card-head"><h2>Needs, wants and savings</h2><span class="hint">Reference point: 50% needs · 30% wants · 20% saved</span></div>
         <div id="split-bar" class="segbar" role="img"></div>
@@ -157,7 +161,7 @@
       </div>
       <div class="card">
         <div class="card-head"><h2 id="trend-title">Last 12 months</h2>
-          <div class="legend"><span class="key s1"></span>Spent<span class="key s2"></span>Income</div></div>
+          <div class="legend"><span class="key s1"></span>Spent<span id="trend-proj-key" hidden><span class="key s4"></span>Projects</span><span class="key s2"></span>Income</div></div>
         <div id="chart-trend" class="trend"></div>
         <div id="trend-years"></div>
       </div>
@@ -185,6 +189,35 @@
 
   <!-- Transactions -->
   <section id="tab-transactions" class="tab">
+    <div class="card" id="proj-card" hidden>
+      <div class="card-head"><h2>Mark a project</h2><button type="button" class="link" id="pj-close">Close</button></div>
+      <p class="hint">A project, like building a house, is one-off spending. Its payments are kept apart: everyday spending, savings, budgets and the money plan leave them out, and the dashboard shows what the project cost.</p>
+      <form id="pj-form" class="form-row wrap">
+        <select id="pj-project" aria-label="Project"></select>
+        <input id="pj-name" placeholder="Project name" aria-label="Project name">
+        <input id="pj-parts" class="grow" placeholder="Parts, separated by commas (optional)" aria-label="Parts, separated by commas (optional)">
+        <label>From <input type="date" id="pj-start" required></label>
+        <label>To <input type="date" id="pj-end" required></label>
+        <select id="pj-account" aria-label="Account"><option value="">All accounts</option></select>
+        <button class="primary" id="pj-find">Find payments</button>
+      </form>
+      <div id="pj-results" hidden>
+        <p id="pj-lead"></p>
+        <div class="toolbar wrap">
+          <label class="check">New ones go to <select id="pj-part" aria-label="New ones go to"></select></label>
+          <button type="button" class="secondary" id="pj-all">Tick all</button>
+          <button type="button" class="secondary" id="pj-none">Untick all</button>
+          <button type="button" class="primary" id="pj-save">Save</button>
+          <span class="hint" id="pj-count"></span>
+        </div>
+        <div class="table-wrap">
+          <table class="txns">
+            <thead><tr><th class="cb"></th><th>Date</th><th>Payee</th><th class="num">Amount</th><th>Category now</th><th>Why it's suggested</th></tr></thead>
+            <tbody id="pj-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
     <div class="toolbar wrap">
       <input id="f-q" type="search" placeholder="Search payee, narration, note" aria-label="Search">
       <select id="f-month" aria-label="Month"><option value="">All months</option></select>
@@ -201,6 +234,7 @@
         <option value="fallback">Uncategorized</option>
       </select>
       <label class="check"><input id="f-review" type="checkbox"> Needs review</label>
+      <button type="button" class="secondary" id="proj-toggle">Mark a project</button>
     </div>
     <div class="summary" id="txn-summary"></div>
     <div class="table-wrap">

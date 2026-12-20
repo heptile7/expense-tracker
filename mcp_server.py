@@ -173,10 +173,11 @@ def spending_overview(period: str = "month", month: str | None = None) -> dict:
     o = insights.overview(period, month)
     keep = ("period", "income", "spent", "needs", "wants", "invested", "saved", "savings_rate", "daily_average",
             "projected_spend", "recurring_monthly", "recurring_share_of_income", "facts", "unusual", "card_spent",
-            "card_bills_not_itemised")
+            "card_bills_not_itemised", "project_spent")
     out = {k: o[k] for k in keep}
     out["categories"] = [{k: c[k] for k in ("name", "group", "amount", "usual", "change_pct", "budget", "children")} for c in o["categories"]]
     out["recurring"] = [{k: r[k] for k in ("payee", "category", "monthly", "active")} for r in o["recurring"]]
+    out["projects"] = [{k: pr[k] for k in ("name", "total", "in_period", "first_date", "last_date", "parts")} for pr in o["projects"]]
     return out
 
 

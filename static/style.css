@@ -12,6 +12,7 @@
   --series-1: #2a78d6;
   --series-2: #eb6834;
   --series-3: #1baf7a;
+  --series-4: #b98a00;
   --accent: #2a78d6;
   --accent-ink: #ffffff;
   --good-text: #006300;
@@ -35,6 +36,7 @@
     --series-1: #3987e5;
     --series-2: #d95926;
     --series-3: #199e70;
+    --series-4: #d1a21a;
     --accent: #3987e5;
     --good-text: #0ca30c;
     --hover: rgba(255, 255, 255, 0.05);
@@ -44,7 +46,7 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --page: #0d0d0d; --surface: #1a1a19; --surface-2: #232321; --text: #f0efec; --text-2: #c3c2b7;
-  --grid: #2c2c2a; --axis: #383835; --border: rgba(255, 255, 255, 0.10); --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70;
+  --grid: #2c2c2a; --axis: #383835; --border: rgba(255, 255, 255, 0.10); --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #d1a21a;
   --accent: #3987e5; --good-text: #0ca30c; --hover: rgba(255, 255, 255, 0.05); --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
 }
 
@@ -194,6 +196,7 @@ button.block { display: block; margin: 16px auto; }
 .trend .tick { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .trend .col-1 { fill: var(--series-1); }
 .trend .col-2 { fill: var(--series-2); }
+.trend .col-3 { fill: var(--series-4); }
 .trend .hit { fill: transparent; cursor: pointer; }
 .trend .hit:hover { fill: var(--hover); }
 .legend { display: flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 12px; }
@@ -255,6 +258,8 @@ td input { min-height: 30px; padding: 3px 8px; width: 100%; min-width: 80px; }
 .split-legend { flex-wrap: wrap; row-gap: 4px; }
 .split-legend b { color: var(--text); font-weight: 600; margin-left: 2px; }
 .legend .key.s3 { background: var(--series-3); }
+.legend .key.s4 { background: var(--series-4); }
+#trend-proj-key .key { margin-left: 10px; }
 .legend .key.over { background: var(--critical); }
 
 /* ── What stands out ── */
@@ -302,6 +307,24 @@ td input { min-height: 30px; padding: 3px 8px; width: 100%; min-width: 80px; }
 .where-row .name .sub { color: var(--muted); font-size: 12px; }
 .where-row .bar { height: 12px; background: var(--series-1); border-radius: 0 4px 4px 0; min-width: 2px; }
 .where-row.savings .bar { background: var(--series-3); }
+.where-row.project .bar { background: var(--series-4); }
+
+/* Projects */
+.project + .project { border-top: 1px solid var(--border); margin-top: 14px; padding-top: 14px; }
+.project-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 8px; }
+.project-name { font-size: 17px; font-weight: 600; }
+.project-total { font-size: 22px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.project-total .hint { font-weight: 400; }
+.project .where-row { grid-template-columns: minmax(150px, 1.3fr) minmax(80px, 2fr) 110px 90px; }
+.project .where-row .bar { background: var(--series-4); }
+.project-payees { color: var(--text-2); font-size: 13px; margin: 8px 0 4px; }
+.project-actions { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.why { display: flex; flex-wrap: wrap; gap: 4px; }
+.why .pill { white-space: nowrap; }
+#pj-body td.how { white-space: normal; min-width: 170px; }
+#pj-body tr.off { opacity: 0.6; }
+#pj-lead { margin: 4px 0 10px; }
+#proj-card { scroll-margin-top: 72px; }
 .where-row.unknown .bar { background: repeating-linear-gradient(135deg, var(--muted) 0 3px, transparent 3px 6px); border: 1px solid var(--muted); }
 .where-row .num { text-align: right; font-variant-numeric: tabular-nums; }
 .where-row .share { text-align: right; color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -430,6 +453,9 @@ dialog.pick #pk-sub { margin: 0 0 10px; }
   .cat-row { grid-template-columns: minmax(110px, 1fr) 90px 70px; }
   .cat-row .bar-cell, .cat-row .budget-cell { display: none; }
   .where-row { grid-template-columns: minmax(110px, 1fr) 90px 44px; }
+  .project .where-row { grid-template-columns: minmax(110px, 1fr) 90px 70px; }
+  .project-head { flex-direction: column; gap: 2px; }
+  .project-total { text-align: left; }
   .where-row .bar-cell, .where-row .pm { display: none; }
 
   /* Phone: bigger text, menu at the bottom, payments as cards */

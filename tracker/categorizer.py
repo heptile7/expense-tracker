@@ -117,14 +117,18 @@ class CategorizeStats:
 
 
 def _active_categories(conn: sqlite3.Connection) -> list[dict]:
+    """The categories Claude may pick from. Never a project: you mark a project's payments yourself."""
     rows = conn.execute(
         """SELECT c.id, c.name, c.kind, c.description, p.name AS parent
            FROM categories c LEFT JOIN categories p ON p.id = c.parent_id
            WHERE c.is_active = 1
            ORDER BY c.kind, COALESCE(p.name, c.name), c.parent_id IS NOT NULL, c.name"""
     ).fetchall()
+    projects = db.project_ids(conn)
     out = []
     for r in rows:
+        if r["id"] in projects:
+            continue
         d = dict(r)
         if d.pop("parent"):
             d["description"] = f"sub-category of {r['parent']}: {d['description'] or ''}"
@@ -134,13 +138,16 @@ def _active_categories(conn: sqlite3.Connection) -> list[dict]:
 
 def _few_shot_examples(conn: sqlite3.Connection) -> list[tuple[str, str]]:
     rows = conn.execute(
-        """SELECT r.pattern, c.name FROM merchant_rules r JOIN categories c ON c.id = r.category_id
+        """SELECT r.pattern, r.category_id, c.name FROM merchant_rules r JOIN categories c ON c.id = r.category_id
            WHERE r.source = 'user' AND r.match_type = 'exact'
            ORDER BY r.updated_at DESC, r.id DESC LIMIT ?""",
         (config.LLM_FEW_SHOT_LIMIT,),
     ).fetchall()
+    projects = db.project_ids(conn)
     out = []
     for r in rows:
+        if r["category_id"] in projects:
+            continue  # Claude is never offered a project, so it mustn't learn from one either
         prefix, _, name = r["pattern"].partition(":")
         out.append((f"{'debit' if prefix == 'D' else 'credit'} | {name}", r["name"]))
     return out
@@ -270,7 +277,8 @@ def _categorize_with_llm(conn, pending: dict[str, list], classifier: Classifier,
 def _categorize_locally(conn, pending: dict[str, list], stats: CategorizeStats) -> None:
     """Offline guesses for payees no rule or Claude answered. Not cached: Claude can improve them later."""
     model = build_local_model(conn)
-    by_name = {r["name"]: r["id"] for r in conn.execute("SELECT id, name FROM categories WHERE is_active = 1")}
+    projects = db.project_ids(conn)
+    by_name = {r["name"]: r["id"] for r in conn.execute("SELECT id, name FROM categories WHERE is_active = 1") if r["id"] not in projects}
     for key in list(pending):
         sample = pending[key][0]
         guess = model.guess(key.partition(":")[2], sample["narration_raw"], sample["vpa"], sample["direction"], sample["channel"])

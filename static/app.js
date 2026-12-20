@@ -154,13 +154,14 @@ async function loadDashboard() {
   const soFar = p.in_progress ? t(" so far") : "";
   $("#t-spent").textContent = money(d.spent, true);
   $("#t-spent-sub").textContent = t("{period}{so_far} · {amount} a day", { period: p.label, so_far: soFar, amount: money(d.daily_average, true) }) +
-    (d.projected_spend ? t(" · on pace for {amount}", { amount: money(d.projected_spend, true) }) : "");
+    (d.projected_spend ? t(" · on pace for {amount}", { amount: money(d.projected_spend, true) }) : "") +
+    (d.project_spent > 0 ? t(" · not counting {amount} on projects", { amount: money(d.project_spent, true) }) : "");
   $("#t-income").textContent = money(d.income, true);
   $("#t-income-sub").textContent = d.income_sources.slice(0, 2).map((x) => tc(x.name)).join(", ");
   $("#t-saved").textContent = signed(d.saved);
   $("#t-saved-sub").textContent = d.savings_rate == null ? t("No income recorded")
     : d.savings_rate < 0 ? t(p.in_progress ? "Spending is ahead of income so far" : "Spent more than came in")
-    : t("{pct} of income", { pct: pct(d.savings_rate) });
+    : t("{pct} of income", { pct: pct(d.savings_rate) }) + (d.project_spent > 0 ? t(" · before projects") : "");
   $("#t-invested").textContent = money(d.invested, true);
   $("#t-invested-sub").textContent = d.invest_rate == null || d.invest_rate > 1 ? t("Not counted as spending")
     : t("{pct} of income · not counted as spending", { pct: pct(d.invest_rate) });
@@ -168,6 +169,7 @@ async function loadDashboard() {
   renderSplit(d);
   renderFacts(d.facts);
   renderCards(d.cards || []);
+  renderProjects(d);
   renderCategoryTable(d);
   renderRecurring(d);
   renderMerchants(d.top_merchants);
@@ -224,9 +226,9 @@ function renderWhere(w) {
 
   const max = Math.max(...w.rows.map((r) => r.amount), 1);
   const rowHtml = (r, i) => {
-    const subs = [r.unexplained ? t("not explained yet") : "", ...r.top_children.map((c) => `${tc(c.name)} ${money(c.amount, true)}`)]
-      .filter(Boolean).join(" · ");
-    const cls = r.unexplained ? "unknown" : r.kind === "investments" ? "savings" : "";
+    const subs = [r.unexplained ? t("not explained yet") : r.group === "project" ? t("project") : "",
+      ...r.top_children.map((c) => `${tc(c.name)} ${money(c.amount, true)}`)].filter(Boolean).join(" · ");
+    const cls = r.unexplained ? "unknown" : r.kind === "investments" ? "savings" : r.group === "project" ? "project" : "";
     return `<div class="where-row ${cls}" data-i="${i}"${i >= WHERE_TOP ? " hidden" : ""}>
       <button class="name" data-where="${i}" title="${esc(r.name)}"><span>${esc(r.name)}</span>
         ${subs ? `<span class="sub">${esc(subs)}</span>` : ""}</button>
@@ -264,7 +266,8 @@ function renderWhere(w) {
   // One-off payments
   const regular = several && w.regular_per_month != null ? t("{amount} a month", { amount: money(w.regular_per_month, true) }) : money(w.regular_out, true);
   $("#where-oneoffs").innerHTML = w.one_offs.length
-    ? `<h3><span>One-off payments</span><span class="hint">${t("{amount} · without them, {regular} went out", { amount: money(w.one_off_total, true), regular })}</span></h3>
+    ? `<h3><span>One-off payments</span><span class="hint">${t(w.project_out > 0 ? "{amount} · without them and projects, {regular} went out"
+      : "{amount} · without them, {regular} went out", { amount: money(w.one_off_total, true), regular })}</span></h3>
        <ul class="where-list">${w.one_offs.map((o) => `<li><span class="payee" data-open="${o.id}" tabindex="0">${esc(o.payee)}</span>
          <span class="amt">${money(o.amount, true)}</span><span class="sub">${esc(tc(o.category))} · ${fmtDate(o.date)} · ${esc(o.why)}</span></li>`).join("")}</ul>`
     : `<h3><span>One-off payments</span><span class="hint">none</span></h3><p class="hint">No large payments outside your usual pattern (₹10,000 or more).</p>`;
@@ -331,6 +334,163 @@ function renderCards(cards) {
     { h: "Due", num: true, f: due },
     { h: "Status", f: (c) => { const [label, cls] = CARD_STATUS[c.status] || [c.status, ""]; return `<span class="pill ${cls}">${label}</span>`; } },
   ], "");
+}
+
+// ── Projects: one-off spending (building a house), kept apart from everyday spending ──
+const projectCategories = () => (state.meta?.categories || []).filter((c) => !c.parent_id && c.grp === "project");
+
+function renderProjects(d) {
+  const list = d.projects || [];
+  $("#projects-card").hidden = !list.length;
+  if (!list.length) return;
+  $("#projects").innerHTML = list.map((pr, i) => {
+    const name = esc(tc(pr.name));
+    if (!pr.payments) {
+      return `<div class="project"><div class="project-head"><div class="project-name">${name}</div></div>
+        <p class="hint">${t("No payments marked yet.")}</p>
+        <div class="project-actions"><button class="link" data-proj-mark="${i}">${t("Mark its payments")} →</button></div></div>`;
+    }
+    const max = Math.max(...pr.parts.map((x) => x.amount), 1);
+    const split = pr.parts.some((x) => !x.is_project);
+    const parts = split ? pr.parts.map((x) => `<div class="where-row">
+        <button class="name" data-proj-part="${x.id}"><span>${esc(x.is_project ? t("{name} (other)", { name: tc(pr.name) }) : tc(x.name))}</span></button>
+        <div class="bar-cell"><div class="bar" style="width:${(Math.max(x.amount, 0) / max) * 100}%"></div></div>
+        <div class="num">${money(x.amount, true)}</div><div class="share">${plural(x.count, "payment")}</div></div>`).join("") : "";
+    const inPeriod = d.period.kind === "all" || pr.in_period === pr.total ? ""
+      : `<div class="hint">${pr.in_period > 0 ? t("{amount} in {period}", { amount: money(pr.in_period, true), period: d.period.label })
+        : t("Nothing in {period}", { period: d.period.label })}</div>`;
+    const payees = pr.payees.length ? `<div class="project-payees">${t("Paid most to: {list}", {
+      list: pr.payees.map((x) => `<span data-noi18n>${esc(x.name)}</span> ${money(x.amount, true)}`).join(" · ") })}</div>` : "";
+    return `<div class="project">
+      <div class="project-head"><div><div class="project-name">${name}</div>
+        <div class="hint">${fmtDate(pr.first_date)} – ${fmtDate(pr.last_date)} · ${plural(pr.payments, "payment")}</div></div>
+        <div class="project-total">${money(pr.total, true)}${inPeriod}</div></div>
+      ${parts}${payees}
+      <div class="project-actions"><button class="link" data-proj-see="${i}">${t("See its payments")} →</button>
+        <button class="link" data-proj-mark="${i}">${t("Change which payments are in it")} →</button></div></div>`;
+  }).join("");
+  $$("[data-proj-see]", $("#projects")).forEach((b) => b.addEventListener("click", () => openTxns({ category_id: list[+b.dataset.projSee].id })));
+  $$("[data-proj-part]", $("#projects")).forEach((b) => b.addEventListener("click", () => openTxns({ category_id: b.dataset.projPart })));
+  $$("[data-proj-mark]", $("#projects")).forEach((b) => b.addEventListener("click", () => {
+    const pr = list[+b.dataset.projMark];
+    openProjectPanel({ id: pr.id, start: pr.first_date, end: pr.last_date, find: !!pr.first_date });
+  }));
+}
+
+const proj = { data: null, account: "" };
+const WHY = {
+  in_project: () => t("in the project"),
+  word: (it) => t("says {word}", { word: it.word }),
+  large: () => t("₹10,000 or more"),
+  only_here: () => t("paid only in these dates"),
+};
+
+function fillProjectSelect(selectedId) {
+  const list = projectCategories();
+  const isNew = !list.length || selectedId === "new";
+  $("#pj-project").innerHTML = list.map((c) => `<option value="${c.id}"${c.id === selectedId ? " selected" : ""}>${esc(tc(c.name))}</option>`).join("") +
+    `<option value="new"${isNew ? " selected" : ""}>${t("New project…")}</option>`;
+  onProjectSelect();
+}
+
+function onProjectSelect() {
+  const isNew = $("#pj-project").value === "new";
+  $("#pj-name").hidden = $("#pj-parts").hidden = !isNew;
+  $("#pj-name").required = isNew;
+  if (isNew && !$("#pj-name").value) {
+    $("#pj-name").value = t("House construction");
+    $("#pj-parts").value = (state.meta?.project_parts || []).map((x) => tc(x)).join(", ");
+  }
+  $("#pj-results").hidden = true;
+}
+
+function openProjectPanel({ id = null, start = "", end = "", find = false } = {}) {
+  if (currentTab() !== "transactions") showTab("transactions");
+  $("#proj-card").hidden = false;
+  const keep = $("#pj-account").value;
+  fillSelect($("#pj-account"), (state.meta?.accounts || []).map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join(""));
+  $("#pj-account").value = id ? "" : keep;
+  fillProjectSelect(id);
+  if (start) $("#pj-start").value = start;
+  if (end) $("#pj-end").value = end;
+  $("#proj-card").scrollIntoView({ block: "start" });
+  if (find) findProjectPayments().catch(fail);
+}
+
+async function findProjectPayments() {
+  const start = $("#pj-start").value, end = $("#pj-end").value;
+  if (!start || !end || start > end) { toast(t("Pick the project's first and last dates")); return; }
+  let id = $("#pj-project").value;
+  if (id === "new") {
+    const parts = $("#pj-parts").value.split(",").map((x) => x.trim()).filter(Boolean);
+    const made = await api("POST", "/api/projects", { name: $("#pj-name").value.trim(), parts });
+    await loadMeta();
+    $("#pj-name").value = "";
+    fillProjectSelect(made.id);
+    id = String(made.id);
+  }
+  proj.account = $("#pj-account").value;
+  const p = new URLSearchParams({ start_date: start, end_date: end });
+  if (proj.account) p.set("account_id", proj.account);
+  proj.data = await api("GET", `/api/projects/${id}/candidates?${p}`);
+  renderProjectCandidates();
+}
+
+function renderProjectCandidates() {
+  const d = proj.data, name = tc(d.project.name);
+  $("#pj-results").hidden = false;
+  $("#pj-part").innerHTML = `<option value="">${esc(name)}</option>` + d.parts.map((x) => `<option value="${x.id}">${esc(tc(x.name))}</option>`).join("");
+  $("#pj-part").closest("label").hidden = !d.parts.length;
+  const lead = [t("{n} payments from {start} to {end}.", { n: d.items.length.toLocaleString("en-IN"), start: fmtDate(d.start_date), end: fmtDate(d.end_date) })];
+  if (d.in_project) lead.push(t("{n} are already in {name}.", { n: d.in_project.toLocaleString("en-IN"), name }));
+  if (d.items.length) lead.push(t("The likely ones are ticked. Untick any that weren't for {name}, tick any that were, then Save.", { name }));
+  if (d.other_projects) lead.push(t("{n} payments in another project aren't shown.", { n: d.other_projects }));
+  $("#pj-lead").textContent = lead.join(" ");
+  $("#pj-body").innerHTML = d.items.length ? d.items.map((it) => `<tr data-id="${it.id}">
+      <td class="cb"><input type="checkbox" class="pj-cb" value="${it.id}"${it.suggested ? " checked" : ""} aria-label="${esc(t("In the project"))}"></td>
+      <td class="date">${fmtDate(it.date)}</td>
+      <td><div class="payee" data-open="${it.id}" tabindex="0">${esc(it.payee)}</div><div class="narr" title="${esc(it.narration)}">${esc(it.narration)}</div></td>
+      <td class="num">−${money(it.amount)}<div class="acct">${esc(it.account)}</div></td>
+      <td class="cat-cell"><span class="pill">${esc(tc(it.category || "Uncategorized"))}</span></td>
+      <td class="how"><span class="why">${it.reasons.map((r) => `<span class="pill">${esc(WHY[r](it))}</span>`).join("")}</span></td></tr>`).join("")
+    : `<tr><td colspan="6" class="empty">${t("No payments in these dates.")}</td></tr>`;
+  $("#pj-save").disabled = !d.items.length;
+  updateProjectCount();
+}
+
+function updateProjectCount() {
+  const ticked = new Set($$(".pj-cb:checked").map((c) => +c.value));
+  const amount = (proj.data?.items || []).filter((it) => ticked.has(it.id)).reduce((sum, it) => sum + it.amount, 0);
+  $("#pj-count").textContent = t("{n} ticked · {amount}", { n: ticked.size.toLocaleString("en-IN"), amount: money(amount, true) });
+  $$("#pj-body tr[data-id]").forEach((tr) => tr.classList.toggle("off", !ticked.has(+tr.dataset.id)));
+}
+
+async function saveProject() {
+  const d = proj.data;
+  const button = $("#pj-save");
+  button.disabled = true;
+  try {
+    const r = await api("POST", `/api/projects/${d.project.id}/apply`, {
+      start_date: d.start_date, end_date: d.end_date, account_id: proj.account || null,
+      ids: $$(".pj-cb:checked").map((c) => +c.value), part_id: $("#pj-part").value || null,
+    });
+    toast(t("{name}: {added} added, {removed} taken out.", { name: tc(r.project), added: r.added, removed: r.removed }));
+    await Promise.all([refreshBadge(), findProjectPayments(), loadTxns(true)]);
+  } finally {
+    button.disabled = !proj.data?.items.length;
+  }
+}
+
+function bindProjects() {
+  $("#proj-toggle").addEventListener("click", () => { if ($("#proj-card").hidden) openProjectPanel(); else $("#proj-card").hidden = true; });
+  $("#pj-close").addEventListener("click", () => { $("#proj-card").hidden = true; });
+  $("#pj-project").addEventListener("change", onProjectSelect);
+  $("#pj-form").addEventListener("submit", (e) => { e.preventDefault(); findProjectPayments().catch(fail); });
+  const tickAll = (on) => { $$(".pj-cb").forEach((c) => { c.checked = on; }); updateProjectCount(); };
+  $("#pj-all").addEventListener("click", () => tickAll(true));
+  $("#pj-none").addEventListener("click", () => tickAll(false));
+  $("#pj-body").addEventListener("change", (e) => { if (e.target.matches(".pj-cb")) updateProjectCount(); });
+  $("#pj-save").addEventListener("click", () => saveProject().catch(fail));
 }
 
 function renderCategoryTable(d) {
@@ -440,7 +600,9 @@ function renderTrend(el, trend) {
   const W = Math.max(el.clientWidth, 300), H = 240;
   const m = { l: 52, r: 8, t: 12, b: 28 };
   const iw = W - m.l - m.r, ih = H - m.t - m.b;
-  const max = niceMax(Math.max(...trend.map((t) => Math.max(t.expense, t.income))));
+  const max = niceMax(Math.max(...trend.map((t) => Math.max(t.expense + (t.project || 0), t.income))));
+  const anyProject = trend.some((x) => x.project > 0);
+  $("#trend-proj-key").hidden = !anyProject;
   const y = (v) => m.t + ih - (v / max) * ih;
   const band = iw / trend.length;
   const colW = Math.max(1.5, Math.min(24, (band - Math.min(10, band * 0.3)) / 2 - 1));
@@ -454,7 +616,8 @@ function renderTrend(el, trend) {
   }
   trend.forEach((t, i) => {
     const cx = m.l + band * i + band / 2;
-    svg += `<path class="col-1" d="${roundedTop(cx - colW - 1, y(t.expense), colW, m.t + ih - y(t.expense))}"/>`;
+    svg += `<path class="col-1" d="${roundedTop(cx - colW - 1, y(t.expense), colW, m.t + ih - y(t.expense), t.project > 0 ? 0 : 4)}"/>`;
+    if (t.project > 0) svg += `<path class="col-3" d="${roundedTop(cx - colW - 1, y(t.expense + t.project), colW, y(t.expense) - y(t.expense + t.project))}"/>`;
     svg += `<path class="col-2" d="${roundedTop(cx + 1, y(t.income), colW, m.t + ih - y(t.income))}"/>`;
     if (long) {
       if (t.month.endsWith("-01") || (i === 0 && !hasJan)) {
@@ -473,6 +636,7 @@ function renderTrend(el, trend) {
     r.addEventListener("mousemove", (e) => showTip(
       `<div class="tt-title">${monthLabel(t.month)}</div>
        <div class="tt-row"><span class="legend"><span class="key s1"></span></span>Spent<b>${money(t.expense, true)}</b></div>
+       ${t.project > 0 ? `<div class="tt-row"><span class="legend"><span class="key s4"></span></span>Projects<b>${money(t.project, true)}</b></div>` : ""}
        <div class="tt-row"><span class="legend"><span class="key s2"></span></span>Income<b>${money(t.income, true)}</b></div>
        <div class="tt-row">Kept<b>${t.savings_rate == null ? "—" : pct(t.savings_rate)}</b></div>`, e.clientX, e.clientY));
     r.addEventListener("mouseleave", hideTip);
@@ -493,18 +657,19 @@ function renderYears(trend) {
   const years = new Map();
   for (const m of trend) {
     const y = m.month.slice(0, 4);
-    const v = years.get(y) || { income: 0, expense: 0, invested: 0, months: 0 };
-    v.income += m.income; v.expense += m.expense; v.invested += m.invested || 0; v.months += m.has_data ? 1 : 0;
+    const v = years.get(y) || { income: 0, expense: 0, invested: 0, project: 0, months: 0 };
+    v.income += m.income; v.expense += m.expense; v.invested += m.invested || 0; v.project += m.project || 0; v.months += m.has_data ? 1 : 0;
     years.set(y, v);
   }
   if (trend.length <= 12 || years.size < 2) { el.innerHTML = ""; return; }
+  const projects = [...years.values()].some((v) => v.project > 0);
   const rows = [...years].reverse().map(([y, v]) => {
     const kept = v.income > 0 ? (v.income - v.expense) / v.income : null;
     return `<tr><td>${y}</td><td class="num opt">${v.months}</td><td class="num">${money(v.income, true)}</td><td class="num">${money(v.expense, true)}</td>
-      <td class="num opt">${money(v.invested, true)}</td><td class="num">${kept == null ? "—" : pct(kept)}</td></tr>`;
+      ${projects ? `<td class="num">${money(v.project, true)}</td>` : ""}<td class="num opt">${money(v.invested, true)}</td><td class="num">${kept == null ? "—" : pct(kept)}</td></tr>`;
   }).join("");
   el.innerHTML = `<h3>${t("By year")}</h3><div class="table-wrap"><table class="years"><thead><tr><th>${t("Year")}</th>
-    <th class="num opt">${t("Months with data")}</th><th class="num">${t("Income")}</th><th class="num">${t("Spent")}</th><th class="num opt">${t("Invested")}</th>
+    <th class="num opt">${t("Months with data")}</th><th class="num">${t("Income")}</th><th class="num">${t("Spent")}</th>${projects ? `<th class="num">${t("Projects")}</th>` : ""}<th class="num opt">${t("Invested")}</th>
     <th class="num">${t("Kept")}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
@@ -766,7 +931,7 @@ async function loadBudgets() {
   ]);
   const byId = Object.fromEntries(budgets.map((b) => [b.category_id, b.monthly]));
   const amt = (o, id) => (o?.categories.find((c) => c.id === id)?.amount || 0);
-  const tops = (state.meta?.categories || []).filter((c) => !c.parent_id && c.kind === "expense" && c.is_active && c.name !== "Uncategorized");
+  const tops = (state.meta?.categories || []).filter((c) => !c.parent_id && c.kind === "expense" && c.is_active && c.name !== "Uncategorized" && c.grp !== "project");
   const rows = tops.map((c) => ({ ...c, avg: amt(avg, c.id) / 3, now: amt(cur, c.id) })).sort((x, y) => y.avg - x.avg);
   $("#budget-body").innerHTML = rows.map((c) => `<tr>
     <td>${esc(c.name)}</td><td class="how">${esc(GROUP_LABEL[c.grp] || c.grp || "")}</td>
@@ -1035,7 +1200,7 @@ async function loadRules() {
 }
 
 // ── Categories ───────────────────────────────────────────────────────────────
-const GROUP_LABEL = { needs: "Needs", wants: "Wants", savings: "Savings", income: "Income", transfer: "Transfer" };
+const GROUP_LABEL = { needs: "Needs", wants: "Wants", savings: "Savings", income: "Income", transfer: "Transfer", project: "Project (one-off)" };
 
 async function loadCategories() {
   const cats = await api("GET", "/api/categories");
@@ -1052,7 +1217,7 @@ async function loadCategories() {
       <td><input class="cat-field" data-field="name" value="${esc(c.name)}" ${c.is_system ? "disabled" : ""} aria-label="Name" style="${c.parent_id ? "margin-left:20px;width:calc(100% - 20px)" : ""}"></td>
       <td><select class="cat-field" data-field="parent_id" aria-label="Sub-category of" ${c.is_system || hasKids.has(c.id) ? "disabled" : ""}>${parentOpts(c)}</select></td>
       <td><select class="cat-field" data-field="kind" aria-label="Kind" ${c.parent_id ? "disabled" : ""}>${opt(["expense", "income", "transfer"], c.kind)}</select></td>
-      <td><select class="cat-field" data-field="grp" aria-label="Group" ${c.parent_id ? "disabled title=\"Follows its main category\"" : ""}>${opt(["needs", "wants", "savings", "income", "transfer"], c.grp)}</select></td>
+      <td><select class="cat-field" data-field="grp" aria-label="Group" ${c.parent_id ? "disabled title=\"Follows its main category\"" : ""}>${opt(["needs", "wants", "savings", "income", "transfer", ...(c.kind === "expense" ? ["project"] : [])], c.grp)}</select></td>
       <td><input class="cat-field" data-field="description" value="${esc(c.description || "")}" aria-label="Description"></td>
       <td class="num">${c.txn_count}</td>
       <td><input type="checkbox" class="cat-field" data-field="is_active" ${c.is_active ? "checked" : ""} ${c.is_system ? "disabled" : ""} aria-label="Shown"></td>
@@ -1158,6 +1323,7 @@ async function receiveSharedFiles() {
 }
 
 function bind() {
+  bindProjects();
   $$("#tabs button").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
   window.addEventListener("hashchange", () => showTab(currentTab()));
   document.addEventListener("click", (e) => {

@@ -19,6 +19,7 @@ Everything runs on your own computer at `http://127.0.0.1:8765`. Your data lives
 - **Dashboard:** spent, income, saved and invested (with rates); the needs / wants / saved split; each category against your usual; regular commitments (rent, EMIs, SIPs, subscriptions); top merchants; payments to people; unusually large payments; a 12-month trend. You can look at a month, 3 months, the financial year (April–March), 12 months, or **All time**: everything from your first statement to your latest, with a bar for every month and a by-year table (income, spent, invested and how much you kept each year).
 - **Money plan:** Claude reads your monthly totals and suggests concrete actions with estimated monthly savings, budgets you can adopt in one click, and an emergency-fund target. There's an offline version too.
 - **Budgets** per category, with progress shown on the dashboard.
+- **Projects** such as building a house: one-off spending kept apart from everyday spending, savings and budgets, with its own total. See [Projects](#projects-building-a-house).
 - **Claude Desktop integration (MCP):** ask "how much did I spend on food last month?" or "what's my savings rate?", and fix categories from chat.
 
 ## Quick start
@@ -96,7 +97,7 @@ A transaction gets its category from the first of these that applies:
 
 Low-confidence results land in **Review**. Accepting one turns it into your own rule. **Categorize again** retries Claude for uncategorized transactions and offline guesses.
 
-In **Categories** you can rename categories, add sub-categories, merge categories, hide ones you don't use, and choose whether each is a **need**, a **want** or **savings**. That choice drives the 50/30/20 split.
+In **Categories** you can rename categories, add sub-categories, merge categories, hide ones you don't use, and choose whether each is a **need**, a **want**, **savings** or a **project** (one-off spending, see [Projects](#projects-building-a-house)). That choice drives the 50/30/20 split.
 
 ### On your phone (Android)
 
@@ -161,6 +162,32 @@ Several people can use the app, each in a separate space with their own accounts
 - **Claude for other people's spaces:** for now everyone's space can use your Claude subscription (Settings → Categorizer), because the app only serves your family on your own computer. Their calls count toward your plan's usage limits. A personal plan is for your own use, so before the app ever serves anyone else, set `EXPENSE_TRACKER_SHARE_SUBSCRIPTION=0`: then other people's spaces use a Claude API key (`.env`) if there is one, otherwise the offline categorizer.
 - **Net banking:** fetching opens a browser window on the computer running the app. Only the person who opened it sees its status.
 - **Gmail and PDF passwords** are kept per person too.
+
+### Projects (building a house)
+
+Some spending is a one-off project: building or renovating a house, a wedding. Left in with everything else, it swamps the months it happened in: spending, "usual" figures, savings rate and the money plan all show the project, not your everyday habits. A project keeps it apart.
+
+1. On **Transactions**, click **Mark a project**. Choose **New project…**, give it a name (it suggests "House construction"), and optionally parts such as Materials, Labour & Contractors, Fittings & Interiors and Approvals & Fees.
+2. Pick the project's first and last dates and click **Find payments**. Every payment in those dates is listed, and the likely ones are ticked, each with why it's suggested:
+   - a building word in the payee or note (cement, steel, TMT, tiles, granite, hardware, mason, contractor...);
+   - ₹10,000 or more;
+   - a payee paid only in these dates (₹2,000 or more).
+
+   Payments in categories like Insurance, EMI & Loans or Bills are never ticked for you, and transfers and investments aren't listed.
+3. Untick what wasn't for the project, tick what was (small payments to a site tea stall, say), choose which part new ones go to, and **Save**.
+
+When every payment to a payee is in the project, the app remembers that payee, so its payments in statements you import later join the project too. A payee you also paid for other things gets only the ticked payments. Unticking a payment and saving takes it out of the project and back to its usual category. Open the panel again later and what you left out stays unticked.
+
+The dashboard then shows:
+
+- **Spent** without the project, and how much went to the project on top. Saved and the savings rate are before the project.
+- A **Projects** card with each project's total, its dates, its parts and who was paid most.
+- **Where the money went** still counts the project in money out, so the bank balance still adds up, but not among one-off payments or regular spending.
+- The monthly chart stacks the project on top of everyday spending, and the by-year table has a Projects column.
+
+Claude and the offline guesser never put a payment into a project; only you do. A project has no monthly budget, and the money plan leaves it out. Under **Categories**, any expense category can be made a project by setting its group to **Project (one-off)**.
+
+If a home loan paid for the building, keep its EMIs under EMI & Loans, not in the project. Otherwise the house counts twice: once when the loan money was spent on it, and again as you repay the loan.
 
 ### Credit cards
 
@@ -306,7 +333,7 @@ app.py                 web app (FastAPI)
 mcp_server.py          Claude Desktop tools
 config.py              categories, keyword rules, models, paths
 tracker/               core: db, normalize, parsers, importer, categorizer, llm,
-                       local_classifier, transfers, insights, advisor, service, logs,
+                       local_classifier, transfers, insights, flow, projects, advisor, service, logs,
                        fetch/ (netbanking, gmail, secrets)
 templates/, static/    the single-page UI
 scripts/               smoke_claude.py, hooks/

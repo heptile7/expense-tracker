@@ -132,6 +132,26 @@ CATEGORY_GROUPS: dict[str, list[str]] = {
     "transfer": ["Self Transfer", "Credit Card Payment"],
 }
 
+# ── Projects ──────────────────────────────────────────────────────────────────
+# A project (building a house, a wedding) is a category in the group "project": one-off spending kept
+# apart from everyday spending, savings, budgets, "usual" figures and the money plan. Claude and the
+# offline guesser never pick a project; you mark its payments yourself (tracker/projects.py).
+PROJECT_PARTS = ["Materials", "Labour & Contractors", "Fittings & Interiors", "Approvals & Fees"]  # suggested parts
+PROJECT_LARGE = 10_000_00  # paise: a payment this large in the project's dates is suggested
+PROJECT_ONLY_HERE_MIN = 2_000_00  # paise: a payee paid only in the project's dates is suggested from this amount
+# Words in a payee's name or a payment note that suggest building work (whole words).
+PROJECT_WORDS = [
+    "CEMENT", "CEMENTS", "STEEL", "STEELS", "TMT", "BRICK", "BRICKS", "SAND", "MSAND", "BLUE METAL", "AGGREGATES",
+    "CONCRETE", "RMC", "TILES", "TILE", "GRANITE", "GRANITES", "MARBLE", "MARBLES", "HARDWARE", "HARDWARES",
+    "ELECTRICALS", "ELECTRICAL", "PLUMBING", "PLUMBER", "SANITARY", "SANITARYWARE", "PIPES", "PAINTS", "PAINTER",
+    "TIMBER", "TIMBERS", "PLYWOOD", "PLYWOODS", "WOOD", "WOODS", "GLASS", "ALUMINIUM", "FABRICATION", "FABRICATORS",
+    "WELDING", "CONSTRUCTION", "CONSTRUCTIONS", "BUILDERS", "BUILDING", "CONTRACTOR", "CONTRACTORS", "MASON",
+    "CENTERING", "CENTRING", "BOREWELL", "BOREWELLS", "BORE", "INTERIORS", "CARPENTER", "ELECTRICIAN", "BRICKWORK",
+]
+# Main categories whose payments are never suggested for a project, however large.
+PROJECT_NEVER = ["Insurance", "EMI & Loans", "Taxes", "Bank Charges", "Bills & Utilities", "Health", "Education",
+                 "Entertainment & Subscriptions", "Fuel", "Food & Dining", "Travel", "Rent", "Personal Care"]
+
 # Money plan: one call, so use a stronger model than the categorizer.
 PLAN_MODEL = os.getenv("EXPENSE_TRACKER_PLAN_MODEL", "claude-opus-5-5")
 
