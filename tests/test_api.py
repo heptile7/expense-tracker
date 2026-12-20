@@ -60,6 +60,17 @@ def test_import_needs_account_when_ambiguous(client, tmp_path):
     assert r.status_code == 409 and r.json()["needs_account"]
 
 
+def test_correct_an_accounts_number_while_importing(client, tmp_path):
+    acct = client.post("/api/accounts", json={"name": "Savings", "bank": "HDFC", "last4": "9999"}).json()
+    april = hdfc_xlsx(tmp_path / "apr.xlsx", MONTH1)  # account number ends 1234
+    r = _upload(client, april, account_id=str(acct["id"]))
+    assert r.status_code == 409 and r.json()["needs_account"] and r.json()["last4"] == "1234"
+    assert r.json()["mismatch"] == {"account_id": acct["id"], "account": "Savings", "saved_last4": "9999", "match": None}
+    r = _upload(client, april, account_id=str(acct["id"]), fix_last4="true")
+    assert r.status_code == 200 and r.json()["n_new"] == len(MONTH1)
+    assert next(a for a in client.get("/api/accounts").json() if a["id"] == acct["id"])["last4"] == "1234"
+
+
 def test_bad_file_is_rejected(client, tmp_path):
     bad = tmp_path / "notes.csv"
     bad.write_text("hello,world\n1,2\n")

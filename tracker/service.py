@@ -236,8 +236,9 @@ def delete_account(account_id: int) -> dict:
 # ── Statements / import ───────────────────────────────────────────────────────
 
 
-def import_file(path, account_id=None, password=None, filename=None, source="upload", classifier: Classifier | None = None):
-    return importer.import_file(path, account_id, password, filename, source, classifier=classifier)
+def import_file(path, account_id=None, password=None, filename=None, source="upload", classifier: Classifier | None = None,
+                fix_last4=False):
+    return importer.import_file(path, account_id, password, filename, source, classifier=classifier, fix_last4=fix_last4)
 
 
 def list_statements() -> list[dict]:

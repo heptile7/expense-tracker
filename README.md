@@ -40,7 +40,7 @@ uv pip install --python .venv\Scripts\python.exe -r requirements.txt
 Open http://127.0.0.1:8765. Or build **Expenses.exe** once (see [Open it like a desktop app](#open-it-like-a-desktop-app-expensesexe)) and double-click it from then on. Then:
 
 1. **Set up sign-in:** the first time, the app asks for your name and a PIN (4 to 8 digits). Your existing data becomes yours.
-1. **Settings → Add an account** for each bank account. Enter the **last 4 digits**, so imports find the right account, and **your name as it appears on the account**, so transfers to yourself are recognised.
+1. **Settings → Add an account** for each bank account. Enter the **last 4 digits** of the account number, so imports find the right account, and **your name as it appears on the account**, so transfers to yourself are recognised. If a statement's account number doesn't end in the digits you saved, the import stops rather than mix two accounts up; if it really is that account, **Update to … and import** on the import card corrects the saved digits.
 2. **Import:** drop a statement in, or use **Fetch from net banking**.
 3. **Review:** confirm or fix anything the app was unsure about. Each fix teaches it.
 4. **Dashboard** and **Plan:** see where your money goes and what to change.

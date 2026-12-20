@@ -30,12 +30,19 @@ class NeedsAccount(Exception):
 
 
 class AccountMismatch(NeedsAccount):
-    """You picked an account, but the statement says it belongs to a different account number."""
+    """You picked an account, but the statement says it belongs to a different account number.
 
-    def __init__(self, bank: str | None, last4: str, chosen: str, kind: str = BANK):
+    saved_last4 is what the chosen account has; match is (id, name) of another account that already has the
+    statement's digits, if there is one. Without a match, importing again with fix_last4 updates the account.
+    """
+
+    def __init__(self, bank: str | None, last4: str, account: sqlite3.Row, kind: str = BANK,
+                 match: tuple[int, str] | None = None):
         what = "card" if kind == CARD else "account"
-        Exception.__init__(self, f"This statement is for the {what} ending {last4}, not {chosen}. Choose the right {what}.")
+        Exception.__init__(self, f"This statement is for the {what} ending {last4}, not {account['name']}. Choose the right {what}.")
         self.bank, self.last4, self.kind = bank, last4, kind
+        self.account_id, self.account_name, self.saved_last4 = account["id"], account["name"], account["last4"]
+        self.match = match
 
 
 class KindMismatch(NeedsAccount):
@@ -108,8 +115,13 @@ def _is_card(account) -> bool:
     return account["type"] == "credit_card"
 
 
-def resolve_account(conn: sqlite3.Connection, parsed: ParsedStatement, account_id: int | None) -> tuple[sqlite3.Row, bool]:
-    """-> (account, created). A card statement with a known card number gets its own account if it has none yet."""
+def resolve_account(
+    conn: sqlite3.Connection, parsed: ParsedStatement, account_id: int | None, fix_last4: bool = False
+) -> tuple[sqlite3.Row, bool]:
+    """-> (account, created). A card statement with a known card number gets its own account if it has none yet.
+
+    fix_last4: you confirmed the account you chose is this statement's, so a different saved number is corrected
+    (unless another account already has the statement's number: then that one is offered instead)."""
     if account_id:
         row = conn.execute("SELECT * FROM accounts WHERE id = ?", (account_id,)).fetchone()
         if not row:
@@ -117,7 +129,14 @@ def resolve_account(conn: sqlite3.Connection, parsed: ParsedStatement, account_i
         if (parsed.kind == CARD) != _is_card(row):
             raise KindMismatch(parsed, row["name"])
         if parsed.account_last4 and row["last4"] and parsed.account_last4 != row["last4"]:
-            raise AccountMismatch(parsed.bank, parsed.account_last4, row["name"], parsed.kind)
+            same = conn.execute("SELECT * FROM accounts WHERE last4 = ? AND id != ?", (parsed.account_last4, row["id"]))
+            match = next((a for a in same if _is_card(a) == (parsed.kind == CARD)), None)
+            if not fix_last4 or match:
+                raise AccountMismatch(parsed.bank, parsed.account_last4, row, parsed.kind,
+                                      (match["id"], match["name"]) if match else None)
+            conn.execute("UPDATE accounts SET last4 = ? WHERE id = ?", (parsed.account_last4, row["id"]))
+            log.info("Account %s now has the account number its statement shows", row["id"])
+            row = conn.execute("SELECT * FROM accounts WHERE id = ?", (row["id"],)).fetchone()
         return row, False
     accounts = [a for a in conn.execute("SELECT * FROM accounts") if _is_card(a) == (parsed.kind == CARD)]
     if parsed.account_last4:
@@ -179,6 +198,7 @@ def import_file(
     source: str = "upload",
     classifier: Classifier | None = None,
     use_llm: bool = True,
+    fix_last4: bool = False,
 ) -> ImportResult:
     path = Path(path)
     result = ImportResult(filename=filename or path.name)
@@ -201,7 +221,7 @@ def import_file(
     result.card = _card_summary(parsed)
 
     with db.session() as conn:
-        account, result.account_created = resolve_account(conn, parsed, account_id)
+        account, result.account_created = resolve_account(conn, parsed, account_id, fix_last4)
         result.account_id, result.account_name = account["id"], account["name"]
         if parsed.account_last4 and not account["last4"]:
             conn.execute("UPDATE accounts SET last4 = ? WHERE id = ?", (parsed.account_last4, account["id"]))

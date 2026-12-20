@@ -807,30 +807,44 @@ async function processFile(file, card, opts = {}) {
   const acct = opts.account_id ?? $("#imp-account").value;
   if (acct) fd.append("account_id", acct);
   if (opts.password) { fd.append("password", opts.password); fd.append("remember_password", opts.remember ? "true" : "false"); }
+  if (opts.fix_last4) fd.append("fix_last4", "true");
   try {
     const r = await api("POST", "/api/import", fd, true);
     renderImportResult(card, file, r);
   } catch (err) {
     card.className = "result error";
     const head = `<div class="title">${esc(file.name)}</div><div class="meta">${esc(err.message)}</div>`;
+    const retry = (o) => processFile(file, card, o).then(afterImport);  // a second try from this card
     if (err.status === 409 && err.data?.needs_password) {
       card.innerHTML = head + `<div class="form-row">
         <input type="password" class="ri-pw" placeholder="PDF password" autocomplete="off" aria-label="PDF password">
         <label class="check"><input type="checkbox" class="ri-remember" checked> Remember for this account</label>
         <button class="primary ri-go">Unlock and import</button></div>`;
-      const go = () => processFile(file, card, { password: $(".ri-pw", card).value, remember: $(".ri-remember", card).checked, account_id: acct });
+      const go = () => retry({ password: $(".ri-pw", card).value, remember: $(".ri-remember", card).checked, account_id: acct });
       $(".ri-go", card).addEventListener("click", go);
       $(".ri-pw", card).addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
       $(".ri-pw", card).focus();
     } else if (err.status === 409 && err.data?.needs_account) {
       const kind = err.data.kind || null;
       const hasAccounts = accountsOfKind(kind).length;
-      card.innerHTML = head + (hasAccounts
-        ? `<div class="form-row">${accountSelect(null, kind)}<button class="primary ri-go">Import</button></div>`
+      // You picked an account saved with other last 4 digits: offer the account that has the statement's digits,
+      // or (if it really is this account) to correct the saved digits and import.
+      const mm = err.data.mismatch;
+      const fix = mm?.match
+        ? `<div class="form-row"><button class="primary ri-match">${t("Import into {account}", { account: esc(mm.match.name) })}</button></div>`
+        : mm && err.data.last4
+          ? `<div class="meta" style="color: var(--text-2)">${t("{account} is saved with the last 4 digits {saved}. If it is this account, update them to {last4}.",
+              { account: esc(mm.account), saved: esc(mm.saved_last4), last4: esc(err.data.last4) })}</div>
+            <div class="form-row"><button class="primary ri-fix">${t("Update to {last4} and import", { last4: esc(err.data.last4) })}</button></div>`
+          : "";
+      card.innerHTML = head + fix + (hasAccounts
+        ? `<div class="form-row">${accountSelect(null, kind)}<button class="${fix ? "secondary" : "primary"} ri-go">Import</button></div>`
         : `<div class="form-row"><button class="secondary" data-goto="settings">${kind === "credit_card" ? "Add a credit card account first" : "Add an account first"}</button></div>`);
+      $(".ri-match", card)?.addEventListener("click", () => retry({ ...opts, account_id: mm.match.id, fix_last4: false }));
+      $(".ri-fix", card)?.addEventListener("click", () => retry({ ...opts, account_id: mm.account_id, fix_last4: true }));
       $(".ri-go", card)?.addEventListener("click", () => {
         const id = $(".ri-account", card).value;
-        if (id) processFile(file, card, { ...opts, account_id: id });
+        if (id) retry({ ...opts, account_id: id, fix_last4: false });
       });
     } else {
       card.innerHTML = head;
@@ -875,6 +889,11 @@ async function handleFiles(files) {
     return [file, card];
   });
   for (const [file, card] of jobs) await processFile(file, card);
+  await afterImport();
+}
+
+// After an import: accounts (a number may have been corrected), the statements list and the review badge.
+async function afterImport() {
   await loadMeta();
   loadStatements().catch(fail);
   refreshBadge();
@@ -1054,7 +1073,7 @@ async function loadAccounts() {
       <td><button class="secondary acct-pw" data-id="${a.id}" data-name="${esc(a.name)}">${a.has_pdf_password ? "Saved · change" : "Set"}</button></td>
       <td class="num">${a.txn_count}</td>
       <td class="num"><button class="danger acct-del" data-id="${a.id}" data-name="${esc(a.name)}" data-n="${a.txn_count}">Delete</button></td></tr>`).join("")
-    : `<tr><td colspan="9" class="empty">Add your HDFC and City Union Bank accounts below.</td></tr>`;
+    : `<tr><td colspan="9" class="empty">Add your bank and card accounts below.</td></tr>`;
 }
 
 async function loadGmail() {

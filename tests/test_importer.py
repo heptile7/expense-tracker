@@ -148,6 +148,41 @@ def test_rows_without_a_balance_are_put_in_date_order():
     assert [r.txn_date.day for r in ParsedStatement(rows=rows).finalize().rows] == [3, 12, 20]
 
 
+def test_a_wrong_saved_account_number_can_be_corrected(tmp_path, fake_llm):
+    from helpers import iob_csv
+
+    from tracker.importer import AccountMismatch
+
+    # Saved with the last 4 digits of some other number on the statement (its account number ends 5678).
+    acct = service.create_account(name="Savings IOB", bank="IOB", last4="9999")
+    path = iob_csv(tmp_path / "iob.csv", IOB_ROWS)
+    with pytest.raises(NeedsAccount):  # can't be matched on its own
+        import_file(path, classifier=fake_llm)
+    with pytest.raises(AccountMismatch) as exc:  # you chose it: refused, with what's needed to correct it
+        import_file(path, account_id=acct["id"], classifier=fake_llm)
+    e = exc.value
+    assert (e.last4, e.account_id, e.account_name, e.saved_last4, e.match) == ("5678", acct["id"], "Savings IOB", "9999", None)
+    r = import_file(path, account_id=acct["id"], classifier=fake_llm, fix_last4=True)
+    assert r.account_id == acct["id"] and r.n_new == len(IOB_ROWS)
+    assert next(a for a in service.list_accounts() if a["id"] == acct["id"])["last4"] == "5678"
+    # A re-download (a different file, the same account) is now matched on its own.
+    again = import_file(iob_csv(tmp_path / "again.csv", IOB_ROWS, account_no="999901000005678"), classifier=fake_llm)
+    assert again.account_id == acct["id"] and again.n_duplicates == len(IOB_ROWS)
+
+
+def test_correcting_never_gives_two_accounts_one_number(tmp_path, fake_llm):
+    from helpers import iob_csv
+
+    from tracker.importer import AccountMismatch
+
+    right = service.create_account(name="IOB Savings", bank="IOB", last4="5678")
+    wrong = service.create_account(name="Savings IOB", bank="IOB", last4="9999")
+    with pytest.raises(AccountMismatch) as exc:  # the account that has the number is offered instead
+        import_file(iob_csv(tmp_path / "iob.csv", IOB_ROWS), account_id=wrong["id"], classifier=fake_llm, fix_last4=True)
+    assert exc.value.match == (right["id"], "IOB Savings")
+    assert next(a for a in service.list_accounts() if a["id"] == wrong["id"])["last4"] == "9999"
+
+
 def test_iob_import_balances_add_up(tmp_path, fake_llm):
     from helpers import iob_csv
 

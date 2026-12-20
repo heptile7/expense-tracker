@@ -24,7 +24,7 @@ from starlette.requests import HTTPConnection
 import config
 from tracker import advisor, backup, db, flow, insights, logs, profiles, remote, service
 from tracker.fetch import gmail, netbanking, secrets
-from tracker.importer import NeedsAccount
+from tracker.importer import AccountMismatch, NeedsAccount
 from tracker.parsers import SUPPORTED, PasswordRequired, StatementError
 
 LOG_FILE = logs.setup("app")
@@ -461,7 +461,9 @@ def import_statement(
     account_id: int | None = Form(None),
     password: str | None = Form(None),
     remember_password: bool = Form(False),
+    fix_last4: bool = Form(False),
 ):
+    """fix_last4: you confirmed account_id is this statement's account, so its saved last 4 digits are corrected."""
     name = os.path.basename(file.filename or "statement")
     if os.path.splitext(name)[1].lower() not in SUPPORTED:
         return JSONResponse({"error": "Unsupported file type. Use .xls, .xlsx, .csv or .pdf"}, status_code=400)
@@ -480,7 +482,7 @@ def import_statement(
         last_exc: Exception | None = None
         for pw in candidates:
             try:
-                result = service.import_file(path, account_id, pw, name)
+                result = service.import_file(path, account_id, pw, name, fix_last4=fix_last4)
                 break
             except PasswordRequired as exc:
                 last_exc = exc
@@ -496,9 +498,13 @@ def import_statement(
         return result.as_dict()
     except NeedsAccount as exc:
         log.warning("Upload (%s) needs an account choice: %s", path.suffix, type(exc).__name__)
-        return JSONResponse(
-            {"error": str(exc), "needs_account": True, "bank": exc.bank, "last4": exc.last4, "kind": exc.kind}, status_code=409
-        )
+        body = {"error": str(exc), "needs_account": True, "bank": exc.bank, "last4": exc.last4, "kind": exc.kind}
+        if isinstance(exc, AccountMismatch):  # the page offers to correct the account's number, or the account that has it
+            body["mismatch"] = {
+                "account_id": exc.account_id, "account": exc.account_name, "saved_last4": exc.saved_last4,
+                "match": {"id": exc.match[0], "name": exc.match[1]} if exc.match else None,
+            }
+        return JSONResponse(body, status_code=409)
     except StatementError as exc:
         log.warning("Upload (%s) could not be read: %s", path.suffix, exc)
         return JSONResponse({"error": str(exc)}, status_code=422)
