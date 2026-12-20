@@ -1,11 +1,18 @@
 ---
 name: commit-push
-description: Commit all working-tree changes in the expense tracker and push them to GitHub (heptile7/expense-tracker, branch master). Runs the tests and lint first, makes sure nothing private (.env, data/, statements, logs) is staged, writes a commit message in the project's style, pushes and verifies the remote. Use when the user asks to commit and push, "ship it", "save and push", or to push the latest work.
+description: Commit all working-tree changes in the expense tracker and push them to GitHub (heptile7/expense-tracker, branch master). Runs the tests and lint first, makes sure nothing private (.env, data/, statements, logs) is staged, writes a commit message in the project's style, pushes and verifies the remote. Use it on your own, without asking, every time a change is established (finished, tests and lint passing, checked): the user wants each finished change committed and pushed. Also use it when the user asks to commit and push, "ship it", "save and push", or to push the latest work.
 ---
 
 # Commit and push
 
 Work from the project root (`E:\Fun\expense-tracker`). Stop and tell the user at the first step that fails; never work around a failure silently.
+
+## When to run it
+
+- **Automatically, after every established change.** The user asked for this as a standing rule: once a fix or feature is finished, its tests and lint pass, and it has been checked (in the browser when it shows there), commit and push it without asking first. Then tell the user it was pushed.
+- One commit per established change. Don't batch unrelated changes into one commit, and don't wait for the end of the session.
+- Not for unfinished work, experiments, or anything with failing tests: finish or fix it first, or tell the user what's blocking.
+- Never for the user's data: real data changes (re-imports, repairs) aren't commits. Only code, tests and docs go in.
 
 ## 1. Pre-flight
 

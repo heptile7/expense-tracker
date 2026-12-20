@@ -113,5 +113,5 @@ uv pip install --python .venv\Scripts\python.exe -r requirements.txt
   - `scripts/hooks/post_push_cleanup.py` (PostToolUse on Bash/PowerShell, acts only after a successful `git push`). Removes caches and unreferenced upload leftovers, and stops headless test browsers. Writes to `.claude/logs/cleanup.log`.
   - `scripts/hooks/audit_log.py` (PostToolUse + PostToolUseFailure, all tools). Writes one redacted line per tool call to `.claude/logs/claude-actions.jsonl`.
 - Hook scripts must always exit 0 and never print secrets.
-- Skill `commit-push` (`.claude/skills/commit-push/SKILL.md`): tests and lint, privacy check of the staged files, commit in the project style, push to `master`, verify. Use it when the user asks to commit and push.
+- Skill `commit-push` (`.claude/skills/commit-push/SKILL.md`): tests and lint, privacy check of the staged files, commit in the project style, push to `master`, verify. **Standing rule from the user: run it on your own, without asking, every time a change is established** (finished, tests and lint passing, checked), one commit per change. Also when the user asks to commit and push.
 - App logs: `data/logs/app.log` (web app) and `data/logs/mcp.log`. Check them first when the user reports an error.
