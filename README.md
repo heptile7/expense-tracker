@@ -1,6 +1,6 @@
 # Expense Tracker
 
-A private, local expense tracker for Indian bank accounts (HDFC Bank and City Union Bank, and most other banks' statement formats). It turns your statements into categorized spending, learns from every correction you make, and gives you the statistics and a money plan to act on.
+A private, local expense tracker for Indian bank accounts (HDFC Bank, City Union Bank, Indian Overseas Bank, and most other banks' statement formats). It turns your statements into categorized spending, learns from every correction you make, and gives you the statistics and a money plan to act on.
 
 Everything runs on your own computer at `http://127.0.0.1:8765`. Your data lives in `data/expenses.db` and never leaves the machine, apart from the small, masked pieces described under [Privacy](#privacy).
 
@@ -16,7 +16,7 @@ Everything runs on your own computer at `http://127.0.0.1:8765`. Your data lives
 - **Learns from you.** Change a category and choose "all from this payee": every past transaction from that payee updates, and future ones follow. Or change just one transaction.
 - **Spots transfers** between your own accounts and credit-card bill payments, and leaves them out of spending.
 - **Where the money went**, at the top of the dashboard. All the money that went out in the period, ranked: each category, investments, card bills, and transfers to accounts the app doesn't track. Next to it, what came in, and the change in your bank balance it adds up to, so every rupee is accounted for. One-off payments (large, and not to someone you pay regularly) are set apart from regular spending. What the app can't explain yet is shown openly: card bills without a card statement, payments to people, Uncategorized and Other, and likely mix-ups such as a rent payment filed under Parking because its note said "parking". Each has a link to fix it.
-- **Dashboard:** spent, income, saved and invested (with rates); the needs / wants / saved split; each category against your usual; regular commitments (rent, EMIs, SIPs, subscriptions); top merchants; payments to people; unusually large payments; a 12-month trend. You can look at a month, 3 months, the financial year (April–March) or 12 months.
+- **Dashboard:** spent, income, saved and invested (with rates); the needs / wants / saved split; each category against your usual; regular commitments (rent, EMIs, SIPs, subscriptions); top merchants; payments to people; unusually large payments; a 12-month trend. You can look at a month, 3 months, the financial year (April–March), 12 months, or **All time**: everything from your first statement to your latest, with a bar for every month and a by-year table (income, spent, invested and how much you kept each year).
 - **Money plan:** Claude reads your monthly totals and suggests concrete actions with estimated monthly savings, budgets you can adopt in one click, and an emergency-fund target. There's an offline version too.
 - **Budgets** per category, with progress shown on the dashboard.
 - **Claude Desktop integration (MCP):** ask "how much did I spend on food last month?" or "what's my savings rate?", and fix categories from chat.
@@ -314,7 +314,7 @@ tests/                 pytest suite with synthetic data and a fake bank
 
 ### Known limits
 
-- Statement layouts are recognised by their column headers. They're tested on real HDFC PDFs and on synthetic HDFC- and CUB-style files. CUB's real formats haven't been tested yet.
+- Statement layouts are recognised by their column headers. They're tested on real HDFC and IOB PDFs and on synthetic HDFC-, CUB- and IOB-style files. CUB's real formats haven't been tested yet. Statements that list the newest transaction first (IOB does) are put in date order, checked against the running balance.
 - Credit card statements are tested on synthetic files in HDFC's older and newer layouts, not on a real card statement yet.
 - A card purchase converted to EMI shows up as the purchase plus the monthly EMIs, so it can be counted twice. Mark one side as you prefer.
 - Transaction-alert emails (between statements) aren't parsed yet.

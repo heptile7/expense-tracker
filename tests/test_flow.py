@@ -126,3 +126,15 @@ def test_where_endpoint_and_transaction_range(three_months):
     t = client.get("/api/transactions", params={"start_date": "2026-08-01", "end_date": "2026-09-30",
                                                 "category_id": rent["category_id"], "sort": "amount_desc"}).json()
     assert t["total"] == 2 and [i["amount"] for i in t["items"]] == [20000, 20000]  # August and September rent
+
+
+def test_all_time_over_http(three_months):
+    import app as app_module
+
+    client = signed_in_client(app_module)
+    o = client.get("/api/overview", params={"period": "all"}).json()
+    w = client.get("/api/where", params={"period": "all"}).json()
+    assert o["period"]["kind"] == w["period"]["kind"] == "all"
+    assert o["period"]["start"] == w["period"]["start"] and len(o["trend"]) == o["period"]["months"]
+    assert w["check"]["matches"]  # every rupee accounted for, over everything
+    assert client.get("/api/overview", params={"period": "forever"}).status_code == 400

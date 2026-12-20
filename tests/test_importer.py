@@ -102,3 +102,60 @@ Page 1 of 2
     assert [(r.direction, r.amount) for r in parsed.rows] == [("debit", Decimal("450.00")), ("credit", Decimal("85000.00"))]
     assert parsed.rows[0].narration.endswith("412345678901-UPI")
     assert parsed.rows[0].ref_no == "0000412345678901"
+
+
+# ── Indian Overseas Bank: newest row first, account number before its label ───
+
+IOB_ROWS = [  # oldest first: (date, particulars, debit, credit, balance)
+    ("01-Mar-24", "UPI/412345678901/DR/KUMAR STORES/SBIN/kumarstores@oksbi", 500.00, None, 9500.00),
+    ("01-Mar-24", "NEFT/HDFC0001234/ACME TECHNOLOGIES PVT LTD/SALARY", None, 50000.00, 59500.00),
+    ("10-Mar-24", "UPI/412345678902/DR/SWIGGY/YESB/swiggy@yesbank", 300.00, None, 59200.00),
+    ("31-Mar-24", "IMPS/412345678903/TO HDFC BANK/RENT", 20000.00, None, 39200.00),
+    ("31-Mar-24", "UPI/412345678904/DR/UBER INDIA/UTIB/uber@axisbank", 200.00, None, 39000.00),
+]
+
+
+def test_iob_statement_is_read_oldest_first(tmp_path):
+    from helpers import iob_csv
+
+    parsed = parse_statement(iob_csv(tmp_path / "iob.csv", IOB_ROWS))
+    # The header's IFSC (IOBA0...) wins over the HDFC0... IFSC in a narration further down.
+    assert parsed.bank == "IOB"
+    assert parsed.account_last4 == "5678"  # not the customer ID, not the phone number
+    assert [r.balance for r in parsed.rows] == [Decimal(str(r[4])) for r in IOB_ROWS]
+    assert [r.direction for r in parsed.rows] == ["debit", "credit", "debit", "debit", "debit"]
+    assert (parsed.period_start.isoformat(), parsed.period_end.isoformat()) == ("2024-03-01", "2024-03-31")
+
+
+def test_bank_is_the_one_named_first():
+    from tracker.parsers.base import detect_account_last4, detect_bank
+
+    assert detect_bank("HDFC BANK Ltd.\n... NEFT-CIUB0000123-CITY UNION BANK ...") == "HDFC"
+    assert detect_bank("CITY UNION BANK LIMITED\n... UPI-HDFC0MERUPI ...") == "CUB"
+    assert detect_bank("IFS Code : IOBA0001234\n... NEFT/HDFC0001234/... HDFC BANK") == "IOB"
+    assert detect_bank("nothing here") is None
+    assert detect_account_last4("Account No : 50100123451234") == "1234"
+    assert detect_account_last4("Customer ID : 87654321\n: 123401000005678\nAccount No\n: A TEST USER") == "5678"
+    assert detect_account_last4("Account No : A TEST USER, Customer ID 87654321") is None  # too short to be an account
+
+
+def test_rows_without_a_balance_are_put_in_date_order():
+    from datetime import date
+
+    from tracker.parsers.base import ParsedStatement, RawTxn
+
+    rows = [RawTxn(date(2024, 3, d), "X", Decimal("10"), "debit") for d in (20, 12, 3)]
+    assert [r.txn_date.day for r in ParsedStatement(rows=rows).finalize().rows] == [3, 12, 20]
+
+
+def test_iob_import_balances_add_up(tmp_path, fake_llm):
+    from helpers import iob_csv
+
+    from tracker import flow
+
+    acct = service.create_account(name="IOB Savings", bank="IOB", last4="5678")
+    r = import_file(iob_csv(tmp_path / "iob.csv", IOB_ROWS), classifier=fake_llm)
+    assert r.account_id == acct["id"] and r.bank == "IOB" and r.n_new == len(IOB_ROWS)
+    w = flow.where_it_went("month", "2024-03")
+    # Two rows on the first and last day: the opening is before the first one, the closing after the last one.
+    assert (w["balance"]["opening"], w["balance"]["closing"]) == (10000.0, 39000.0)

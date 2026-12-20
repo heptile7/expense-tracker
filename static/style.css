@@ -205,6 +205,8 @@ button.block { display: block; margin: 16px auto; }
 /* ── Tables ── */
 .table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
 .card .table-wrap { border: 0; border-radius: 0; margin: 0 -20px; }
+#trend-years h3 { margin: 18px 0 6px; color: var(--text-2); }
+table.years td:first-child { font-weight: 600; }
 table { width: 100%; border-collapse: collapse; }
 th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; padding: 10px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
 td { padding: 8px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
@@ -436,6 +438,7 @@ dialog.pick #pk-sub { margin: 0 0 10px; }
   #tabs { display: none; }
   .topbar { gap: 12px; }
   .who #sign-out, .who #switch-person { display: none; }  /* in More */
+  table.years .opt { display: none; }  /* year, income, spent, kept fit a phone */
   .phone-only { display: block; }
   .dz-phone { display: block; font-size: 18px; }
   .dz-desktop { display: none; }

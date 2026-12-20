@@ -4,7 +4,7 @@ Guidance for Claude Code working in this repository. User-facing docs are in `RE
 
 ## What this is
 
-A local, single-user expense tracker for Indian bank accounts (HDFC, City Union Bank) and credit cards. It imports bank and card statements (Excel/CSV/PDF upload, assisted net banking download, Gmail attachments), works out a payee for every transaction, categorizes it (rules → Claude → offline guess), learns from the user's corrections, and shows statistics plus a money plan. FastAPI backend + vanilla JS page, SQLite, an MCP server for Claude Desktop. Runs on Windows; the user's shell is PowerShell.
+A local, single-user expense tracker for Indian bank accounts (HDFC, City Union Bank, Indian Overseas Bank) and credit cards. It imports bank and card statements (Excel/CSV/PDF upload, assisted net banking download, Gmail attachments), works out a payee for every transaction, categorizes it (rules → Claude → offline guess), learns from the user's corrections, and shows statistics plus a money plan. FastAPI backend + vanilla JS page, SQLite, an MCP server for Claude Desktop. Runs on Windows; the user's shell is PowerShell.
 
 ## Commands
 
@@ -30,13 +30,13 @@ uv pip install --python .venv\Scripts\python.exe -r requirements.txt
 | `config.py` | Paths (overridable via `EXPENSE_TRACKER_DATA`/`_DB`), model IDs, default categories, sub-categories, needs/wants groups, seed keyword rules, local lexicon. |
 | `tracker/db.py` | Schema, migrations (`PRAGMA user_version`, now 4), seeding (`SEED_RULES_VERSION`), `category_tree()`, `get_setting`/`set_setting`. |
 | `tracker/normalize.py` | Narration → channel, payee, UPI ID, **merchant key** (`D:SWIGGY` / `C:ACME TECHNOLOGIES`). |
-| `tracker/parsers/` | Statement readers. `table_sniff.py` finds the table by header names; `pdf_text.py` is the bank text fallback (direction from running balance); `card_text.py` reads card statements (Cr / `+` / trailing C credits, `C` rupee glyph, reward points) and the bill box. `ParsedStatement.kind` is `bank` or `credit_card`. |
+| `tracker/parsers/` | Statement readers. `table_sniff.py` finds the table by header names; `pdf_text.py` is the bank text fallback (direction from running balance); `card_text.py` reads card statements (Cr / `+` / trailing C credits, `C` rupee glyph, reward points) and the bill box. `ParsedStatement.kind` is `bank` or `credit_card`. `finalize()` reverses newest-first statements (IOB) when the running balance only adds up backwards (or, with no balance, by date). `detect_bank` picks the bank named *first* (the header's IFSC, not an HDFC0 IFSC in a narration); `detect_account_last4` also finds a number printed just before its label. |
 | `tracker/importer.py` | Parse → pick account (a card statement goes to a card account, created from its last 4 digits if needed) → fingerprint dedupe (identical rows in one file get an occurrence number) → insert → card payments → categorize → transfers. |
 | `tracker/categorizer.py` | Priority pipeline (below). `categorize(conn, ids, classifier, use_llm, use_local)`. |
 | `tracker/llm.py` | Claude routes: `HaikuClassifier` (API), `ClaudeCodeClassifier` (the `claude` CLI on the user's subscription), `ChainClassifier`, `structured_completion` (money plan). |
 | `tracker/local_classifier.py` | Offline naive Bayes on payee/UPI/remark words. |
 | `tracker/transfers.py` | Self-transfer and card-payment detection. Card purchases never pair; a card credit pairs with a bank debit within ±5 days only if it looks like a bill payment (`looks_like_card_payment`). |
-| `tracker/insights.py` | Dashboard statistics, recurring commitments, unusual payments, card bills (`card_bills`) and bill payments with no card statement (`card_bills_not_itemised`), plain-language facts. |
+| `tracker/insights.py` | Dashboard statistics, recurring commitments, unusual payments, card bills (`card_bills`) and bill payments with no card statement (`card_bills_not_itemised`), plain-language facts. Periods (`PERIOD_KINDS`): month, 3m, fy, 12m, all (first month with data to the latest; the trend then has every month). |
 | `tracker/flow.py` | "Where the money went": money in/out over a period reconciled to the bank balance change (internal transfers and itemised card bills left out), one-offs, what's not explained yet, likely mix-ups. `/api/where`, MCP `where_money_went`. |
 | `tracker/remote.py` | Phone access: reads `tailscale status/serve status --json`, turns `tailscale serve --bg <port>` on/off. The app keeps listening on 127.0.0.1 only; Serve relays to it. |
 | `tracker/backup.py` | Weekly backups (SQLite backup API) of every database to the owner's chosen folder, newest 8 kept; scheduler thread started by `app.py` `__main__`. Never copies Gmail tokens or statements; never logs the folder path. |

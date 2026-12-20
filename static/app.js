@@ -149,6 +149,7 @@ async function loadDashboard() {
   $("#dash-body").hidden = !d.has_data;
   if (!d.has_data) return;
   $("#dash-month").value = d.period.end.slice(0, 7);
+  $("#dash-month").hidden = d.period.kind === "all";  // everything: no month to pick
   const p = d.period;
   const soFar = p.in_progress ? t(" so far") : "";
   $("#t-spent").textContent = money(d.spent, true);
@@ -172,7 +173,9 @@ async function loadDashboard() {
   renderMerchants(d.top_merchants);
   renderPeople(d);
   renderUnusual(d.unusual);
+  $("#trend-title").textContent = p.kind === "all" ? t("Every month") : t("Last 12 months");
   renderTrend($("#chart-trend"), d.trend);
+  renderYears(d.trend);
   const chain = state.meta?.categorizer?.chain || [];
   $("#dash-foot").textContent = t("Spending is net of refunds booked to the same category; transfers between your accounts and card bill payments aren't counted. ") +
     t("New payees are categorized by: {chain}.", { chain: chain.join(" → ") }) +
@@ -440,8 +443,10 @@ function renderTrend(el, trend) {
   const max = niceMax(Math.max(...trend.map((t) => Math.max(t.expense, t.income))));
   const y = (v) => m.t + ih - (v / max) * ih;
   const band = iw / trend.length;
-  const colW = Math.min(24, Math.max(4, (band - 10) / 2 - 1));
-  let svg = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Spent and income per month for the last 12 months">`;
+  const colW = Math.max(1.5, Math.min(24, (band - Math.min(10, band * 0.3)) / 2 - 1));
+  const long = trend.length > 12;  // "All": label each January with its year
+  const hasJan = trend.some((x) => x.month.endsWith("-01"));
+  let svg = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Spent and income per month">`;
   for (let i = 0; i <= 4; i++) {
     const v = (max / 4) * i, yy = y(v);
     svg += `<line class="${i ? "gridline" : "baseline"}" x1="${m.l}" x2="${W - m.r}" y1="${yy}" y2="${yy}"/>`;
@@ -451,8 +456,15 @@ function renderTrend(el, trend) {
     const cx = m.l + band * i + band / 2;
     svg += `<path class="col-1" d="${roundedTop(cx - colW - 1, y(t.expense), colW, m.t + ih - y(t.expense))}"/>`;
     svg += `<path class="col-2" d="${roundedTop(cx + 1, y(t.income), colW, m.t + ih - y(t.income))}"/>`;
-    const showLabel = trend.length <= 12 && (band > 34 || i % 2 === 0);
-    if (showLabel) svg += `<text class="tick" x="${cx}" y="${H - 8}" text-anchor="middle">${monthShort(t.month)}</text>`;
+    if (long) {
+      if (t.month.endsWith("-01") || (i === 0 && !hasJan)) {
+        const x0 = m.l + band * i;
+        svg += `<line class="gridline" x1="${x0}" x2="${x0}" y1="${m.t}" y2="${m.t + ih}"/>`;
+        svg += `<text class="tick" x="${x0 + 2}" y="${H - 8}" text-anchor="start">${t.month.slice(0, 4)}</text>`;
+      }
+    } else if (band > 34 || i % 2 === 0) {
+      svg += `<text class="tick" x="${cx}" y="${H - 8}" text-anchor="middle">${monthShort(t.month)}</text>`;
+    }
     svg += `<rect class="hit" data-i="${i}" x="${m.l + band * i}" y="${m.t}" width="${band}" height="${ih}" rx="4"/>`;
   });
   el.innerHTML = svg + "</svg>";
@@ -473,6 +485,27 @@ function renderTrend(el, trend) {
       loadDashboard().catch(fail);
     });
   });
+}
+
+// Totals for each calendar year, under the "All" chart when it spans more than one year.
+function renderYears(trend) {
+  const el = $("#trend-years");
+  const years = new Map();
+  for (const m of trend) {
+    const y = m.month.slice(0, 4);
+    const v = years.get(y) || { income: 0, expense: 0, invested: 0, months: 0 };
+    v.income += m.income; v.expense += m.expense; v.invested += m.invested || 0; v.months += m.has_data ? 1 : 0;
+    years.set(y, v);
+  }
+  if (trend.length <= 12 || years.size < 2) { el.innerHTML = ""; return; }
+  const rows = [...years].reverse().map(([y, v]) => {
+    const kept = v.income > 0 ? (v.income - v.expense) / v.income : null;
+    return `<tr><td>${y}</td><td class="num opt">${v.months}</td><td class="num">${money(v.income, true)}</td><td class="num">${money(v.expense, true)}</td>
+      <td class="num opt">${money(v.invested, true)}</td><td class="num">${kept == null ? "—" : pct(kept)}</td></tr>`;
+  }).join("");
+  el.innerHTML = `<h3>${t("By year")}</h3><div class="table-wrap"><table class="years"><thead><tr><th>${t("Year")}</th>
+    <th class="num opt">${t("Months with data")}</th><th class="num">${t("Income")}</th><th class="num">${t("Spent")}</th><th class="num opt">${t("Invested")}</th>
+    <th class="num">${t("Kept")}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
 // ── Transactions ─────────────────────────────────────────────────────────────
@@ -1013,7 +1046,7 @@ async function loadAccounts() {
   const opt = (vals, cur) => vals.map(([v, l]) => `<option value="${v}"${v === cur ? " selected" : ""}>${l}</option>`).join("");
   $("#acct-body").innerHTML = rows.length ? rows.map((a) => `<tr data-id="${a.id}">
       <td><input class="acct-field" data-field="name" value="${esc(a.name)}" aria-label="Name"></td>
-      <td><select class="acct-field" data-field="bank" aria-label="Bank">${opt([["HDFC", "HDFC"], ["CUB", "CUB"], ["OTHER", "Other"]], a.bank)}</select></td>
+      <td><select class="acct-field" data-field="bank" aria-label="Bank">${opt([["HDFC", "HDFC"], ["CUB", "CUB"], ["IOB", "IOB"], ["OTHER", "Other"]], a.bank)}</select></td>
       <td><select class="acct-field" data-field="type" aria-label="Type">${opt([["savings", "Savings"], ["current", "Current"], ["credit_card", "Credit card"]], a.type)}</select></td>
       <td><input class="acct-field" data-field="last4" value="${esc(a.last4 || "")}" maxlength="4" style="width: 72px" aria-label="Last 4"></td>
       <td><input class="acct-field" data-field="holder_name" value="${esc(a.holder_name || "")}" aria-label="Holder name"></td>

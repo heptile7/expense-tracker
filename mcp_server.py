@@ -167,7 +167,7 @@ def spending_overview(period: str = "month", month: str | None = None) -> dict:
     """Savings rate, needs/wants split, change vs usual per category, recurring commitments and key facts.
 
     Args:
-        period: "month", "3m" (3 months ending at `month`), "fy" (Indian financial year) or "12m".
+        period: "month", "3m" (3 months ending at `month`), "fy" (Indian financial year), "12m", or "all" (every month there is data for).
         month: "yyyy-mm"; defaults to the latest month with data.
     """
     o = insights.overview(period, month)
@@ -190,7 +190,7 @@ def where_money_went(period: str = "3m", month: str | None = None) -> dict:
     Uncategorized/Other, likely mix-ups) with what to do about each.
 
     Args:
-        period: "month", "3m" (3 months ending at `month`), "fy" (Indian financial year) or "12m".
+        period: "month", "3m" (3 months ending at `month`), "fy" (Indian financial year), "12m", or "all" (every month there is data for).
         month: "yyyy-mm"; defaults to the latest full month with data.
     """
     return flow.where_it_went(period, month)

@@ -41,7 +41,7 @@ BANK, CARD = "bank", "credit_card"
 @dataclass
 class ParsedStatement:
     rows: list[RawTxn] = field(default_factory=list)
-    bank: str | None = None  # HDFC | CUB | None
+    bank: str | None = None  # HDFC | CUB | IOB | None
     account_last4: str | None = None
     period_start: date | None = None
     period_end: date | None = None
@@ -51,9 +51,30 @@ class ParsedStatement:
 
     def finalize(self) -> "ParsedStatement":
         if self.rows:
+            if _newest_first(self.rows):
+                self.rows.reverse()  # oldest first, so a day's last row holds its closing balance
             dates = [r.txn_date for r in self.rows]
             self.period_start, self.period_end = min(dates), max(dates)
         return self
+
+
+def _chain_breaks(rows: list[RawTxn]) -> int:
+    """Steps where the running balance doesn't move by the row's amount (reading the rows in this order)."""
+    breaks = 0
+    for prev, row in zip(rows, rows[1:], strict=False):
+        if prev.balance is not None and row.balance is not None:
+            change = row.amount if row.direction == "credit" else -row.amount
+            breaks += prev.balance + change != row.balance
+    return breaks
+
+
+def _newest_first(rows: list[RawTxn]) -> bool:
+    """Some banks (IOB) list the newest transaction first. The running balance tells for sure; without one, the dates."""
+    if len(rows) < 2:
+        return False
+    if sum(r.balance is not None for r in rows) >= 2:
+        return _chain_breaks(rows[::-1]) < _chain_breaks(rows)
+    return rows[0].txn_date > rows[-1].txn_date
 
 
 _DATE_FORMATS = (
@@ -145,23 +166,40 @@ _ACCOUNT_RE = re.compile(
 _BANK_MARKERS = (
     ("CUB", ("CITY UNION BANK", "CIUB0")),
     ("HDFC", ("HDFC BANK", "HDFC0")),
+    ("IOB", ("INDIAN OVERSEAS BANK", "IOBA0")),
 )
+# An account number printed just before or after its label, when a two-column header splits them:
+# ": 123456789012345\nAccount No". 9 to 18 digits, so a customer ID or PIN code isn't taken for it.
+_ACCOUNT_LABEL_RE = re.compile(r"\b(?:A/?C|ACCOUNT|ACCT)\s*(?:NO|NUMBER|NUM)\b\.?", re.IGNORECASE)
+_LONG_NUMBER_RE = re.compile(r"(?<![\dA-Za-z])\d{9,18}(?![\dA-Za-z])")
 
 
 def detect_bank(text: str) -> str | None:
+    """The bank whose name or IFSC prefix appears first. The statement's own header comes before the
+    transactions, whose narrations name other banks (an NEFT to an HDFC0... IFSC in an IOB statement)."""
     upper = text.upper()
+    best: tuple[int, str] | None = None
     for bank, markers in _BANK_MARKERS:
-        if any(m in upper for m in markers):
-            return bank
-    return None
+        found = [i for i in (upper.find(m) for m in markers) if i >= 0]
+        if found and (best is None or min(found) < best[0]):
+            best = (min(found), bank)
+    return best[1] if best else None
 
 
 def detect_account_last4(text: str) -> str | None:
     m = _ACCOUNT_RE.search(text)
-    if not m:
+    if m:
+        digits = re.sub(r"\D", "", m.group(1))
+        return digits[-4:] if len(digits) >= 4 else None
+    label = _ACCOUNT_LABEL_RE.search(text)
+    if not label:
         return None
-    digits = re.sub(r"\D", "", m.group(1))
-    return digits[-4:] if len(digits) >= 4 else None
+    nearby = []
+    for n in _LONG_NUMBER_RE.finditer(text):
+        gap = label.start() - n.end() if n.end() <= label.start() else n.start() - label.end()
+        if 0 <= gap <= 60:
+            nearby.append((gap, n.group(0)))
+    return min(nearby)[1][-4:] if nearby else None
 
 
 # ── Credit card statements ────────────────────────────────────────────────────

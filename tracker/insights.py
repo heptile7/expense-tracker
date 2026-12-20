@@ -22,7 +22,8 @@ from datetime import date, timedelta
 from tracker import db
 from tracker.i18n import say, word
 
-PERIOD_KINDS = ("month", "3m", "fy", "12m")
+PERIOD_KINDS = ("month", "3m", "fy", "12m", "all")
+MAX_TREND_MONTHS = 240  # the "All" chart shows every month, up to 20 years
 PEOPLE_CATEGORY = "Payments to People"
 COMMITMENT_CATEGORIES = {
     "Rent", "EMI & Loans", "Insurance", "Investments", "Bills & Utilities", "Education", "Taxes",
@@ -89,9 +90,26 @@ def latest_month(conn: sqlite3.Connection) -> str:
     return row[0] or date.today().strftime("%Y-%m")
 
 
+def _all_time(conn: sqlite3.Connection) -> Period:
+    """Everything: the first month with a transaction to the latest one (a month still in progress included)."""
+    last = latest_month(conn)
+    first = conn.execute("SELECT MIN(substr(txn_date, 1, 7)) FROM transactions").fetchone()[0] or last
+    first = min(first, last)
+    y1, m1 = map(int, first.split("-"))
+    y2, m2 = map(int, last.split("-"))
+    months = (y2 - y1) * 12 + (m2 - m1) + 1
+    label = _month_name(last) if first == last else f"{_month_name(first, True)} – {_month_name(last, True)}"
+    return Period("all", _bounds(first)[0], _bounds(last)[1], label, months)
+
+
 def resolve_period(kind: str = "month", month: str | None = None, conn: sqlite3.Connection | None = None) -> Period:
     if kind not in PERIOD_KINDS:
         raise ValueError(f"period must be one of {', '.join(PERIOD_KINDS)}")
+    if kind == "all":  # the month you picked doesn't matter: it's everything
+        if conn is not None:
+            return _all_time(conn)
+        with db.session() as c:
+            return _all_time(c)
     if not month:
         with db.session() as c:
             cx = conn or c
@@ -201,7 +219,8 @@ def overview(kind: str = "month", month: str | None = None, account_id: int | No
         recurring = recurring_payments(conn, tree, period.elapsed_end, account_id)
         six_month_income = _monthly_average_income(conn, tree, period.elapsed_end, account_id)
         unusual = _unusual(conn, tree, txns, period, account_id)
-        trend = monthly_trend(conn, tree, period.end.strftime("%Y-%m"), 12, account_id)
+        trend_months = min(period.months, MAX_TREND_MONTHS) if period.kind == "all" else 12
+        trend = monthly_trend(conn, tree, period.end.strftime("%Y-%m"), trend_months, account_id)
         months_available = [r[0] for r in conn.execute("SELECT DISTINCT substr(txn_date, 1, 7) FROM transactions ORDER BY 1 DESC")]
         review = conn.execute("SELECT COUNT(*) FROM transactions WHERE needs_review = 1").fetchone()[0]
         card_accounts = {r[0] for r in conn.execute("SELECT id FROM accounts WHERE type = 'credit_card'")}

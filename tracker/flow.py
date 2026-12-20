@@ -40,7 +40,8 @@ def where_it_went(kind: str = "month", month: str | None = None, account_id: int
         period = resolve_period(kind, month, conn)
         tree = db.category_tree(conn)
         txns = _load(conn, period.start, period.end, account_id)
-        history = _load(conn, period.end - timedelta(days=365), period.end, account_id)
+        # Who you pay regularly: the whole period, and at least the year before its end.
+        history = _load(conn, min(period.start, period.end - timedelta(days=365)), period.end, account_id)
         account_types = {r["id"]: r["type"] for r in conn.execute("SELECT id, type FROM accounts")}
         covered = [(r[0], r[1]) for r in conn.execute(
             """SELECT period_start, date(period_end, '+5 days') FROM statements

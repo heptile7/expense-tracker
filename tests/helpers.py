@@ -41,6 +41,25 @@ def hdfc_xlsx(path: Path, rows: list[tuple], account_no: str = "50100123451234")
     return path
 
 
+def iob_csv(path: Path, rows: list[tuple], account_no: str = "123401000005678") -> Path:
+    """IOB-style statement: a two-column header (the account number lands *before* its label, the
+    IFSC is the only sign of the bank), "dd-Mon-yy (value date)" dates, and the newest row first.
+
+    rows: (date, particulars, debit or None, credit or None, balance), oldest first; written newest first.
+    """
+    lines = [
+        "Statement Date & Time : 05-01-2025 10:00:00,,,,,,",
+        "STATEMENT OF THE ACCOUNT FOR THE PERIOD OF : 2024-01-01 to 2024-12-31,,,,,,",
+        f'"Customer ID : 87654321 : {account_no} Account No : A TEST USER , Account Holder Name : 919999999999",,,,,,',
+        '"IFS Code : IOBA0001234 Branch Code : 1234","Branch Address : 1 MAIN ROAD, CHENNAI, 600001",,,,,',
+        "Date (Value Date),Particulars,Ref No. /Cheque No,Transaction Type,Debit(Rs),Credit(Rs),Balance(Rs)",
+    ]
+    for i, (d, desc, dr, cr, bal) in enumerate(reversed(rows)):
+        lines.append(f'{d} ({d}),"{desc}",S{i:08d},Transfer,{dr if dr else "-"},{cr if cr else "-"},"{bal:,.2f}"')
+    path.write_text("\n".join(lines), encoding="utf-8")
+    return path
+
+
 def cub_csv(path: Path, rows: list[tuple], account_no: str = "500101012349876") -> Path:
     """CUB-style export with a single Amount column and a Dr/Cr flag.
 

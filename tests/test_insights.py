@@ -152,3 +152,31 @@ def test_category_rules():
     service.update_category(food, grp="needs")
     with db.session() as conn:
         assert conn.execute("SELECT grp FROM categories WHERE id = ?", (sub["id"],)).fetchone()[0] == "needs"
+
+
+def test_all_time_spans_every_month(tmp_path, fake_llm):
+    from tracker import flow
+
+    service.create_account(name="HDFC Savings", bank="HDFC", last4="1234")
+    # Two statements a year and a half apart, with nothing in between.
+    for i, m in enumerate(["2025-01", "2026-06"]):
+        import_file(hdfc_xlsx(tmp_path / f"{m}.xlsx", _rows(m, i)), classifier=fake_llm)
+    p = insights.resolve_period("all", "2025-01")  # the month you had picked doesn't matter
+    assert (p.start, p.end, p.months) == (date(2025, 1, 1), date(2026, 6, 30), 18)
+    o = insights.overview("all")
+    assert o["period"]["kind"] == "all" and o["period"]["months"] == 18
+    assert [m["month"] for m in o["trend"]][:2] == ["2025-01", "2025-02"] and len(o["trend"]) == 18
+    assert sum(m["has_data"] for m in o["trend"]) == 2
+    one = insights.overview("month", "2025-01")
+    assert o["income"] == 2 * one["income"]  # both statements counted
+    w = flow.where_it_went("all")
+    # From before the first statement's first row to after the last statement's last row.
+    assert w["period"]["kind"] == "all"
+    assert (w["balance"]["opening"], w["balance"]["closing"]) == (500000.0, _rows("2026-06", 1)[-1][5])
+
+
+def test_all_time_with_no_data_is_this_month():
+    p = insights.resolve_period("all")
+    assert p.months == 1 and p.start.strftime("%Y-%m") == date.today().strftime("%Y-%m")
+    with pytest.raises(ValueError):
+        insights.resolve_period("forever")

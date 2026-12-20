@@ -104,6 +104,7 @@
         <button data-p="3m">3 months</button>
         <button data-p="fy"><span class="long">Financial year</span><span class="short">FY</span></button>
         <button data-p="12m">12 months</button>
+        <button data-p="all"><span class="long">All time</span><span class="short">All</span></button>
       </div>
       <select id="dash-month" aria-label="Month"></select>
       <select id="dash-account" aria-label="Account"><option value="">All accounts</option></select>
@@ -155,9 +156,10 @@
         <div class="card"><h2>Unusually large payments</h2><div id="unusual"></div></div>
       </div>
       <div class="card">
-        <div class="card-head"><h2>Last 12 months</h2>
+        <div class="card-head"><h2 id="trend-title">Last 12 months</h2>
           <div class="legend"><span class="key s1"></span>Spent<span class="key s2"></span>Income</div></div>
         <div id="chart-trend" class="trend"></div>
+        <div id="trend-years"></div>
       </div>
       <p class="footnote" id="dash-foot"></p>
     </div>
@@ -399,7 +401,7 @@
       <h3>Add an account</h3>
       <form id="acct-form" class="form-row wrap">
         <input id="af-name" placeholder="Name, e.g. HDFC Savings" required aria-label="Account name">
-        <select id="af-bank" aria-label="Bank"><option value="HDFC">HDFC Bank</option><option value="CUB">City Union Bank</option><option value="OTHER">Other bank</option></select>
+        <select id="af-bank" aria-label="Bank"><option value="HDFC">HDFC Bank</option><option value="CUB">City Union Bank</option><option value="IOB">Indian Overseas Bank</option><option value="OTHER">Other bank</option></select>
         <select id="af-type" aria-label="Type"><option value="savings">Savings</option><option value="current">Current</option><option value="credit_card">Credit card</option></select>
         <input id="af-last4" placeholder="Last 4 digits" maxlength="4" inputmode="numeric" aria-label="Last 4 digits">
         <input id="af-holder" placeholder="Your name as on the account" aria-label="Holder name">
