@@ -1412,8 +1412,11 @@ function ownerName() { return (gate.auth?.people || []).find((p) => p.is_owner)?
 function openAddPerson() {
   showGatePart("#gate-add");
   const owner = ownerName();
-  $("#add-owner-hint").textContent = t("{owner} approves with their PIN.", { owner });
+  const here = !!gate.auth?.on_this_computer;  // on the computer that runs the app, no approval is needed
+  $("#add-owner-hint").textContent = here ? t("No approval is needed on this computer.") : t("{owner} approves with their PIN.", { owner });
   $("#ga-owner-label").textContent = t("{owner}'s PIN, to approve", { owner });
+  $("#ga-owner-pin").closest("label").hidden = here;
+  $("#ga-owner-pin").required = !here;
   $("#gate-add-form").reset(); $("#ga-error").textContent = "";
   $("#ga-name").focus();
 }
@@ -1422,7 +1425,9 @@ async function addPerson(e) {
   e.preventDefault();
   if ($("#ga-pin").value !== $("#ga-pin2").value) { $("#ga-error").textContent = t("The two PINs don't match."); return; }
   try {
-    const r = await api("POST", "/api/auth/add-person", { name: $("#ga-name").value, pin: $("#ga-pin").value, owner_pin: $("#ga-owner-pin").value });
+    const body = { name: $("#ga-name").value, pin: $("#ga-pin").value };
+    if (!gate.auth?.on_this_computer) body.owner_pin = $("#ga-owner-pin").value;
+    const r = await api("POST", "/api/auth/add-person", body);
     rememberPerson(r.me.id);
     location.reload();
   } catch (err) {

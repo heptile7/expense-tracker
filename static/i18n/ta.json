@@ -139,6 +139,7 @@
   "Owner's PIN, to approve": "உரிமையாளரின் PIN, ஒப்புதலுக்கு",
   "Add and sign in": "சேர்த்து உள்நுழை",
   "{owner} approves with their PIN.": "{owner} தன் PIN மூலம் ஒப்புதல் தருவார்.",
+  "No approval is needed on this computer.": "இந்தக் கணினியில் ஒப்புதல் தேவையில்லை.",
   "{owner}'s PIN, to approve": "{owner}-இன் PIN, ஒப்புதலுக்கு",
   "{owner}'s PIN:": "{owner}-இன் PIN:",
   "Forgot PIN?": "PIN மறந்துவிட்டதா?",

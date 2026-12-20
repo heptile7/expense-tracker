@@ -153,7 +153,7 @@ Everyone can use the app in Tamil. The setting is under **Settings → People �
 
 Several people can use the app, each in a separate space with their own accounts, statements, categories, budgets and plan. Nobody can see anyone else's.
 
-- **Adding someone:** tap **Add a person** on the sign-in screen (you approve with your own PIN), or use **Settings → People → Add a person**. Only the person who set up the app can approve or add people.
+- **Adding someone:** tap **Add a person** on the sign-in screen (on a phone you approve with your own PIN; on the computer that runs the app no approval is needed), or use **Settings → People → Add a person**. Only the person who set up the app can approve or add people.
 - **Signing in:** everyone signs in by tapping their name and typing their PIN, on this computer or on a phone (through a private Tailscale link, below). Each device remembers who signed in last and opens their PIN pad; **← Not you?** goes back to everyone.
 - **Switching person:** **Switch person** next to your name at the top (on a phone: **More → Switch person**) signs you out and shows everyone.
 - **Lockout:** five wrong PINs in a row lock that person out for 10 minutes. **Settings → People** lets you change your PIN, which signs you out on your other devices. The owner can reset anyone's PIN.

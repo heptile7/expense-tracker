@@ -219,6 +219,20 @@ def test_add_a_person_from_the_sign_in_screen(app_module):
     assert again.status_code == 400  # names are unique, whatever the case
 
 
+def test_adding_a_person_on_this_computer_needs_no_approval(app_module):
+    signed_in_client(app_module)
+    assert _phone(app_module).get("/api/auth/state").json()["on_this_computer"] is False
+    assert _phone(app_module).post("/api/auth/add-person", json={"name": "Appa", "pin": "2468"}).status_code == 401
+    relayed = TestClient(app_module.app, client=("127.0.0.1", 50000), base_url="http://127.0.0.1:8765",
+                         headers={"X-Forwarded-For": "100.64.0.9"})  # Tailscale serve relaying a phone
+    assert relayed.post("/api/auth/add-person", json={"name": "Appa", "pin": "2468"}).status_code == 401
+    here = _local(app_module)
+    assert here.get("/api/auth/state").json()["on_this_computer"] is True
+    ok = here.post("/api/auth/add-person", json={"name": "Appa", "pin": "2468"})
+    assert ok.status_code == 200 and ok.json()["me"]["name"] == "Appa" and not ok.json()["me"]["is_owner"]
+    assert [p["name"] for p in here.get("/api/people").json()] == ["Appa"]  # signed in as the new person
+
+
 def test_pin_reset_logs_hold_no_code_or_name(app_module, caplog):
     import logging
 

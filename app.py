@@ -194,6 +194,7 @@ def auth_state(request: Request):
     return {
         "setup_needed": profiles.setup_needed(),
         "can_setup": _direct_local(request),
+        "on_this_computer": _direct_local(request),
         "me": me.public() if me else None,
         "people": [{"id": p.id, "name": p.name, "is_owner": p.is_owner} for p in profiles.list_profiles()],
     }
@@ -266,14 +267,16 @@ def auth_reset(request: Request, body: dict = Body(...)):
 
 @app.post("/api/auth/add-person")
 def auth_add_person(request: Request, body: dict = Body(...)):
-    """Add someone from the sign-in screen, with the owner's PIN as approval, then sign them in."""
+    """Add someone from the sign-in screen, then sign them in. On the computer that runs the app no approval is
+    needed (forgot-PIN trusts it the same way); from a phone the owner's PIN approves."""
     owner = _owner()
     if owner is None:
         raise ValueError("Set up sign-in first.")
-    try:
-        profiles.check_pin(owner.id, str(body.get("owner_pin") or ""))
-    except profiles.AuthError as exc:
-        return JSONResponse({"error": f"{owner.name}'s PIN: {exc}", "owner_pin": True}, status_code=401)
+    if not _direct_local(request):
+        try:
+            profiles.check_pin(owner.id, str(body.get("owner_pin") or ""))
+        except profiles.AuthError as exc:
+            return JSONResponse({"error": f"{owner.name}'s PIN: {exc}", "owner_pin": True}, status_code=401)
     person = profiles.create_profile(str(body.get("name") or ""), str(body.get("pin") or ""))
     return _with_session(_signed_in(person), request, person)
 
