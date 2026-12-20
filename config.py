@@ -135,6 +135,12 @@ CATEGORY_GROUPS: dict[str, list[str]] = {
 # Money plan: one call, so use a stronger model than the categorizer.
 PLAN_MODEL = os.getenv("EXPENSE_TRACKER_PLAN_MODEL", "claude-opus-5-5")
 
+# Let every person's space use the owner's Claude subscription (the `claude` CLI on this computer), not just the
+# owner's. On for now: the app isn't published and only the owner's family uses it, on the owner's computer.
+# Turn it off (EXPENSE_TRACKER_SHARE_SUBSCRIPTION=0) before it ever serves anyone else: a personal plan is for the
+# owner's own use, and other people would need a Claude API key.
+SHARE_SUBSCRIPTION = os.getenv("EXPENSE_TRACKER_SHARE_SUBSCRIPTION", "1") != "0"
+
 # ── Local (offline) categorizer ───────────────────────────────────────────────
 # Business-type words common in Indian payee names and UPI remarks. The local
 # categorizer treats each word as weak evidence for a category; your own

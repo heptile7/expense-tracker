@@ -380,10 +380,11 @@ def api_key_set() -> bool:
 
 
 def subscription_allowed() -> bool:
-    """Your Claude subscription is for your own use: it categorizes the owner's data only, never anyone else's."""
+    """The owner's Claude subscription categorizes the owner's data, and everyone's while config.SHARE_SUBSCRIPTION
+    is on (family use on the owner's computer). Never for an app that serves other people."""
     from tracker import profiles
 
-    return profiles.is_owner_or_none()
+    return config.SHARE_SUBSCRIPTION or profiles.is_owner_or_none()
 
 
 def _use_subscription(mode: str) -> bool:

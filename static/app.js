@@ -1094,7 +1094,8 @@ async function loadUsage() {
   $("#cat-mode").value = s.mode;
   const sub = $("#cat-mode option[value=claude_code]");
   sub.disabled = !s.subscription_allowed;
-  sub.textContent = s.subscription_allowed ? "Claude via your subscription (Claude Code)" : "Claude subscription (only for the person who set up the app)";
+  sub.textContent = !s.subscription_allowed ? "Claude subscription (only for the person who set up the app)"
+    : state.me?.is_owner ? "Claude via your subscription (Claude Code)" : "Claude via the owner's subscription (Claude Code)";
   const cli = s.claude_cli || {};
   const cliText = !cli.installed ? "Claude Code CLI not found"
     : cli.logged_in ? `Claude Code CLI signed in (${esc(cli.auth_method === "claude.ai" ? "your Claude subscription" : cli.auth_method || "signed in")})`

@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from helpers import MONTH1, MONTH2, OWNER_PIN, hdfc_xlsx, signed_in_client
 
+import config
 from tracker import llm, profiles
 from tracker.fetch import netbanking, secrets
 
@@ -114,7 +115,21 @@ def test_new_pin_signs_out_other_devices(app_module):
     assert phone.get("/api/meta").status_code == 401
 
 
-def test_claude_subscription_is_only_for_the_owner(app_module):
+def test_claude_subscription_is_shared_with_everyone_for_now(app_module):
+    assert config.SHARE_SUBSCRIPTION  # on until the app serves anyone beyond the owner's family
+    signed_in_client(app_module).post("/api/people", json={"name": "Amma", "pin": "4321"}).raise_for_status()
+    phone = _phone(app_module)
+    _sign_in(phone, "Amma", "4321").raise_for_status()
+    assert phone.get("/api/settings/categorizer").json()["subscription_allowed"]
+    r = phone.put("/api/settings/categorizer", json={"mode": "claude_code"})
+    assert r.status_code == 200 and r.json()["mode"] == "claude_code"
+    amma = next(p for p in profiles.list_profiles() if p.name == "Amma")
+    with profiles.use(amma):
+        assert llm.subscription_allowed()
+
+
+def test_claude_subscription_is_only_for_the_owner_when_not_shared(app_module, monkeypatch):
+    monkeypatch.setattr(config, "SHARE_SUBSCRIPTION", False)
     owner = signed_in_client(app_module)
     assert owner.get("/api/settings/categorizer").json()["subscription_allowed"]
     owner.post("/api/people", json={"name": "Amma", "pin": "4321"}).raise_for_status()
