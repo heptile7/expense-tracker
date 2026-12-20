@@ -271,12 +271,18 @@ class ClaudeCodeClassifier:
             "--no-session-persistence",
         ]
 
+    # Kept: a long-lived token from `claude setup-token`, and where the CLI keeps its sign-in.
+    KEEP_ENV = {"CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR"}
+
     @staticmethod
     def environment() -> dict[str, str]:
-        # Drop API keys so the CLI uses your subscription sign-in, and the marker that says
-        # we're already inside a Claude Code session.
-        skip = {"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"}
-        return {k: v for k, v in os.environ.items() if k not in skip}
+        """The CLI must use your own `claude auth login`, nothing else. Drop API keys and every other ANTHROPIC_* /
+        CLAUDE* variable: when the app is started from a Claude app or Claude Code session it inherits that session's
+        short-lived sign-in (ANTHROPIC_BASE_URL, CLAUDE_CODE_SESSION_ID...), which fails once that session ends."""
+        return {
+            k: v for k, v in os.environ.items()
+            if k in ClaudeCodeClassifier.KEEP_ENV or not k.upper().startswith(("ANTHROPIC", "CLAUDE"))
+        }
 
     def _classify(self, items, categories, names, examples, outcome: LLMBatchOutcome) -> None:
         started = time.monotonic()

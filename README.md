@@ -273,6 +273,7 @@ Add this to `%APPDATA%\Claude\claude_desktop_config.json` and restart Claude Des
 - **Something failed in the app:** look at the end of `data/logs/app.log`. Errors include the full traceback.
 - **A statement won't import:** the message names the columns it looked for (Date, Narration/Description, Withdrawal/Deposit or Amount + Dr/Cr). Password-protected PDFs ask for the password.
 - **New payees stay Uncategorized:** check **Settings → Categorization** (API key credits, or `claude` signed in). They're still guessed offline in the meantime.
+- **"Failed to authenticate: this login reached its time limit":** the `claude` command's own sign-in has expired. Open PowerShell from the Start menu, run `claude auth login`, finish the sign-in in the browser, then **Review → Categorize again**. The app always uses that sign-in, even when it was started from a Claude app session.
 - **The page looks outdated after an update:** reload. Scripts are version-stamped, so a normal reload is enough.
 
 ## Development

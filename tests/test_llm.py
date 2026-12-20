@@ -114,6 +114,19 @@ def test_claude_code_backend_uses_cli_without_tools_or_api_key(monkeypatch):
     assert out.input_tokens == 950 and out.call_log[0][0] == "claude-code/claude-haiku-5-5" and out.call_log[0][5] == 0.0
 
 
+def test_claude_code_uses_only_your_own_sign_in(monkeypatch):
+    # Started from a Claude app / Claude Code session, the app inherits that session's short-lived sign-in.
+    for name in ("ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_SDK_HAS_HOST_AUTH_REFRESH",
+                 "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_AGENT_SDK_VERSION", "CLAUDE_PID"):
+        monkeypatch.setenv(name, "from-the-session")
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "long-lived")  # yours, from `claude setup-token`
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", "C:/somewhere")
+    env = llm.ClaudeCodeClassifier.environment()
+    assert not [k for k in env if k.upper().startswith(("ANTHROPIC", "CLAUDE")) and k not in ("CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR")]
+    assert env["CLAUDE_CODE_OAUTH_TOKEN"] == "long-lived" and env["CLAUDE_CONFIG_DIR"] == "C:/somewhere"
+    assert "PATH" in env or "Path" in env  # everything else is passed on
+
+
 def test_claude_code_usage_limit_is_an_error(monkeypatch):
     _fake_run(monkeypatch, json.dumps({"is_error": True, "subtype": "error_during_execution", "result": "Claude usage limit reached"}), [])
     out = llm.ClaudeCodeClassifier(executable="claude")(ITEMS, CATS, [])

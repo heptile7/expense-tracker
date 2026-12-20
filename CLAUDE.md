@@ -98,7 +98,7 @@ uv pip install --python .venv\Scripts\python.exe -r requirements.txt
 
 - Categorizer: `claude-haiku-5-5`, `output_config.effort = "low"`, JSON-schema structured output, `max_tokens` 8000 (thinking counts toward it). No `temperature` (it returns a 400 on this model).
 - Money plan: `config.PLAN_MODEL` (`claude-opus-5-5`) via `structured_completion`. The API path sends `fallbacks="default"` with the server-side-fallback beta.
-- Route order is set in Settings (`app_settings.categorizer`: `auto` | `api` | `claude_code` | `local`). The CLI route runs `claude -p --json-schema ... --tools "" --strict-mcp-config --setting-sources "" --no-session-persistence`, with `ANTHROPIC_API_KEY` and `CLAUDECODE` removed from its environment, so it uses the user's own subscription sign-in. That's fine for this personal tool and the owner's family (`SHARE_SUBSCRIPTION`); it must not be used to serve other people.
+- Route order is set in Settings (`app_settings.categorizer`: `auto` | `api` | `claude_code` | `local`). The CLI route runs `claude -p --json-schema ... --tools "" --strict-mcp-config --setting-sources "" --no-session-persistence`, with every `ANTHROPIC_*`/`CLAUDE*` variable removed from its environment except `CLAUDE_CODE_OAUTH_TOKEN` and `CLAUDE_CONFIG_DIR` (`ClaudeCodeClassifier.environment()`), so it uses the user's own `claude auth login`, never the short-lived sign-in of a Claude app session the server was started from. That's fine for this personal tool and the owner's family (`SHARE_SUBSCRIPTION`); it must not be used to serve other people.
 - Read content blocks by `type`; handle `refusal` and `max_tokens` stop reasons.
 
 ## Windows notes
